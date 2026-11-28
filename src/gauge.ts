@@ -69,6 +69,8 @@ export function findGauges(text: string): { label: string; st: number; rows: num
     }
     st = Math.round(st * 10) / 10; rows = Math.round(rows * 10) / 10;
     if (st < 5 || rows < 5 || st > 60 || rows > 80) continue;
+    // 게이지 문맥이 있어야: "게이지", "10cm", "4인치", "스와치"… (단 서술의 "(56코) 62단" 같은 숫자를 게이지로 읽지 않게)
+    if (!size && !/게이지|gauge|tension|10\s*(?:x|×)?\s*10|10\s*cm|4\s*(?:"|”|in)|스와치|swatch/i.test(before + " " + after.slice(0, 40))) continue;
     if (out.some((g) => g.st === st && g.rows === rows)) continue;
     const needle = (ctx.match(/(\d(?:[.,]\d{1,2})?)\s*mm/i) || before.match(/(\d(?:[.,]\d{1,2})?)\s*mm/i) || [])[1];
     const word = (ctx + " " + before).match(/(메리야스|무늬|가터|고무|멍석|배색|stockinette|stocking|texture pattern|pattern|garter|ribbing|rib|colou?rwork|moss|seed)/i);

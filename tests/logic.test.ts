@@ -529,6 +529,14 @@ describe("연결 단 조각 이름", () => {
   });
 });
 
+describe("단 서술 숫자는 게이지 아님", () => {
+  it("정수리 줄임 단의 '56코 · 62단'은 게이지가 아니다", async () => {
+    const { findGauges } = await import("../src/gauge");
+    expect(findGauges("61단 [k2tog, 안1] 7번 반복 (56코) 62단 [겉1, 안1] 7번 반복 (49코)")).toEqual([]);
+    expect(findGauges("게이지: 22코 30단 (10cm)").length).toBe(1);
+  });
+});
+
 describe("서술로 그린 차트", () => {
   it("서술 → 칸: 반복·교차·줄임·콧수 표시", async () => {
     const { cellsOf } = await import("../src/narchart");
