@@ -530,3 +530,5 @@ body.peeking #nextBtn { background: var(--lav-l); color: var(--lav-ink); border-
 .photo-big{display:block;width:100%;max-height:78vh;object-fit:contain;border-radius:12px;cursor:zoom-out;background:#fff}
 .chartbox.narr{border-color:#B9A6E3;box-shadow:inset 0 0 0 1px #E6DCF7;background:#FCFAFF}
 .narr-note{color:#5B3FA0}
+
+.pv-yarn i{font-style:normal;display:inline-block;padding:0 5px;margin-right:3px;border-radius:6px;border:1px solid rgba(0,0,0,.15);line-height:1.35}

@@ -269,8 +269,19 @@ export function render() {
   const nb = $("#nextBtn");
   nb.innerHTML = "";
   const nx = r === currentRow(p, s) ? upcomingRow(p, s) : list[list.indexOf(r) + 1];
-  const pv = nx && !prog.finished ? `${nx.n}단 · ${(splitNarrative(rowNarrative(nx), stitchesOnNeedle(p, nx)).chunks.slice(0, 3).join(", ") || spanParts(nx.t, nx.span, nx.n).each).slice(0, 28)}…` : "";
-  nb.append(h("span", { text: prog.finished ? "다음 파트로 →" : isLast ? "이 파트 완료 ✓" : "다음 단 →" }), pv ? h("small", { text: pv }) : "");
+  const nxChunks = nx && !prog.finished ? splitNarrative(rowNarrative(nx), stitchesOnNeedle(p, nx)).chunks.filter((c) => !SHOW_MARK.test(c)).slice(0, 4) : [];
+  const colored = nxChunks.length > 0 && nxChunks.every((c) => { const k = colorsInText(c, p.colors); return k.length === 1 && yarnRun(c, k[0]); });
+  let pvEl: HTMLElement | string = "";
+  if (nx && !prog.finished && colored) {
+    // 배색 단: 색 칠한 작은 묶음으로 미리보기 ("CC 겉2" → 아이보리 칸에 "겉2")
+    pvEl = h("small", { class: "pv-yarn" }, `${nx.n}단 · `, ...nxChunks.map((c) => {
+      const k = colorsInText(c, p.colors)[0], yi = p.colors.findIndex((y) => y.code === k), hex = yarnHex(p.colors[yi], Math.max(0, yi));
+      const sp = h("i", { text: c.replace(new RegExp(`^${esc(k)}(?:색|실)?\\s+(?=[겉안])`), "") });
+      sp.style.background = hex; sp.style.color = inkOn(hex);
+      return sp;
+    }), "…");
+  } else if (nx && !prog.finished) pvEl = h("small", { text: `${nx.n}단 · ${(nxChunks.slice(0, 3).join(", ") || spanParts(nx.t, nx.span, nx.n).each).slice(0, 28)}…` });
+  nb.append(h("span", { text: prog.finished ? "다음 파트로 →" : isLast ? "이 파트 완료 ✓" : "다음 단 →" }), pvEl);
 }
 
 function renderSelect(p: Pattern) {
@@ -1128,10 +1139,10 @@ async function drawSize(p: Pattern, s: string): Promise<DrawSize | null> {
   return { w, h: Math.min(400, n1 - n0 + 1), start: n0, why };
 }
 
-/** "CC 2코", "MC 126코 (겉뜨기)"처럼 한 색으로 몇 코 뜨는 묶음인가 */
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** "CC 2코", "CC 겉2", "MC 겉126 (126코)"처럼 한 색으로 몇 코 뜨는 묶음인가 */
 function yarnRun(c: string, code: string): boolean {
-  const e = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`^${e}(?:색|실)?\\s*\\d+\\s*코?(?:\\s*[\\(（][^)）]*[\\)）])*$`).test(c.trim());
+  return new RegExp(`^${esc(code)}(?:색|실)?\\s*(?:[겉안]\\s*\\d+|\\d+\\s*코?)(?:\\s*[\\(（][^)）]*[\\)）])*$`).test(c.trim());
 }
 /** 실 색 위에 읽기 좋은 글자색 */
 function inkOn(hex: string): string {
@@ -1155,8 +1166,10 @@ function chunkBox(p: Pattern, r: Row, chunks: string[]) {
     // 배색 서술의 한 색 묶음("CC 2코")은 그 실 색으로 칠한다
     const fill = hex && codes.length === 1 && yarnRun(c, codes[0]);
     const dot = hex && !fill ? h("span", { class: "dot", style: { background: hex } }) : null;
-    const b = h("button", { class: "chunk" + (fill ? " yarnfill" : "") + (SHOW_MARK.test(c) ? " rep-mark" : "") + (i <= at ? " done" : "") + (i === at ? " last" : ""), type: "button", role: "listitem", "aria-pressed": String(i <= at) }, dot, c);
-    if (fill && hex) { b.style.setProperty("--yc", hex); b.style.setProperty("--yt", inkOn(hex)); }
+    // "CC 겉2"는 색으로 칠했으니 글자는 "겉2"만
+    const label = fill ? c.replace(new RegExp(`^${esc(codes[0])}(?:색|실)?\\s+(?=[겉안])`), "") : c;
+    const b = h("button", { class: "chunk" + (fill ? " yarnfill" : "") + (SHOW_MARK.test(c) ? " rep-mark" : "") + (i <= at ? " done" : "") + (i === at ? " last" : ""), type: "button", role: "listitem", "aria-pressed": String(i <= at) }, dot, label);
+    if (fill && hex) { b.style.setProperty("--yc", hex); b.style.setProperty("--yt", inkOn(hex)); b.title = p.colors[yi]?.name || codes[0]; }
     b.onclick = () => {
       if (p.part[k] && p.part[k].i === i) {
         if (i === 0) delete p.part[k];
