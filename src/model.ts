@@ -305,6 +305,7 @@ export function jumpTo(p: Pattern, s: string, n: number): boolean {
   if (!partRows(p, s).some((r) => r.n === n)) return false;
   p.tab = s;
   p.pos[s] = n;
+  if (!p.done[key(s, n)]) delete p.fin[s]; // 아직 안 뜬 단으로 옮기면 그 파트는 다시 진행 중
   return true;
 }
 
@@ -898,6 +899,13 @@ export function reconcile(local: Pattern, remote: Pattern): { pattern: Pattern; 
     // 진행이 없던 쪽 기록은 살리고, 도안 내용이 바뀌어 없어진 파트·단은 그대로 둬도 무해
     if (!Object.keys(local.done || {}).length && Object.keys(remote.done || {}).length) for (const k of PROGRESS_KEYS) (merged as any)[k] = (remote as any)[k];
     if (!partRows(merged, merged.tab).length) merged.tab = remote.tab;
+    // 도안에 단이 덧붙어 완료했던 파트 뒤에 안 뜬 단이 생겼으면 완료를 푼다
+    merged.fin = { ...merged.fin };
+    for (const s of Object.keys(merged.fin)) {
+      const list = partRows(merged, s);
+      const last = list[list.length - 1];
+      if (last && merged.pos[s] !== last.n && !merged.done[key(s, last.n)]) delete merged.fin[s];
+    }
     merged.updatedAt = Math.max(local.updatedAt || 0, remote.updatedAt || 0);
     return { pattern: merged, push: true };
   }

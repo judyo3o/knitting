@@ -837,6 +837,25 @@ it("기기 사본과 저장소 도안 맞추기 (예전 사본이 새 도안을 
   expect(r.pattern.rows[0].t).toBe("a"); expect(r.push).toBe(true);
 });
 
+it("완료한 파트 뒤에 단이 덧붙으면 완료를 풀고, 안 뜬 단으로 옮기면 '다음 단'이 나온다", async () => {
+  const { newPattern, reconcile, jumpTo, stepNext, currentRow } = await import("../src/model");
+  const row = (n: number) => ({ s: "A", n, t: "겉뜨기", st: null, side: null, pg: null, ch: null, span: null });
+  const local = newPattern({ id: "k", name: "k" });
+  local.rows = [row(1), row(2)]; local.tab = "A"; local.pos = { A: 2 }; local.done = { "A#1": 1, "A#2": 2 }; local.fin = { A: 3 }; local.rev = 1;
+  const remote = newPattern({ id: "k", name: "k" });
+  remote.rows = [row(1), row(2), row(3), row(4)]; remote.rev = 2; remote.tab = "A";
+  const m = reconcile(local, remote).pattern;
+  expect(m.fin.A).toBeUndefined();
+  expect(currentRow(m, "A")?.n).toBe(2);
+  // 완료 표시가 남은 채로 안 뜬 단으로 옮겨도 완료가 풀린다
+  const q = newPattern({ id: "q", name: "q" });
+  q.rows = [row(1), row(2), row(3)]; q.tab = "A"; q.pos = { A: 1 }; q.done = { "A#1": 1 }; q.fin = { A: 5 };
+  jumpTo(q, "A", 2);
+  expect(q.fin.A).toBeUndefined();
+  expect(stepNext(q, 10)).not.toBe("next-part");
+  expect(currentRow(q, "A")?.n).toBe(3);
+});
+
 describe("영어 서술 → 한국어 형식 (약어는 영어 그대로)", () => {
   it("흔한 지시", async () => {
     const { koreanizeRow } = await import("../src/koreanize");
