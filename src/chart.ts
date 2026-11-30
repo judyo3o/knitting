@@ -484,7 +484,7 @@ export function chartKey(bmp: Bitmap, items: TI[]): { code: string; rgb: RGB }[]
 }
 
 /** 칸 가운데 색 → 가장 가까운 KEY 기호 */
-export function cellKeyColor(bmp: Bitmap, r: { x0: number; x1: number; y0: number; y1: number }, key: { code: string; rgb: RGB }[]): string | null {
+export function cellKeyColor(bmp: Bitmap, r: { x0: number; x1: number; y0: number; y1: number }, key: { code: string; rgb: RGB }[], maxDist = Infinity): string | null {
   const S = bmp.scale, w = r.x1 - r.x0, hh = r.y1 - r.y0;
   const d = px(bmp, (r.x0 + w * 0.25) * S, (r.y0 + hh * 0.25) * S, w * 0.5 * S, hh * 0.5 * S).data;
   // 가운데 점들의 밝기 중앙값 색 (격자선·번진 가장자리에 덜 흔들리게)
@@ -495,7 +495,22 @@ export function cellKeyColor(bmp: Bitmap, r: { x0: number; x1: number; y0: numbe
   const [R, G, B] = pts[Math.floor(pts.length / 2)];
   let best: string | null = null, bd = Infinity;
   for (const k of key) { const dd = (R - k.rgb[0]) ** 2 + (G - k.rgb[1]) ** 2 + (B - k.rgb[2]) ** 2; if (dd < bd) { bd = dd; best = k.code; } }
-  return best;
+  return bd <= maxDist * maxDist ? best : null;
+}
+
+/**
+ * 사이즈 선이 없는 배색 차트: 이 단 가운데 줄에서 실 색과 가까운 칸이 이어진 가로 범위 (PDF 좌표).
+ * 차트 밖 글자·단 번호는 실 색이 아니라서 빠진다.
+ */
+export function keyRowRange(bmp: Bitmap, c: Chart, n: number, key: { code: string; rgb: RGB }[], tol = 60): [number, number] | null {
+  const S = bmp.scale, y = rowY(c, n) * S;
+  const xa = Math.max(0, Math.floor((c.x0 - rowH(c) * 2) * S)), xb = Math.min(bmp.canvas.width, Math.ceil((c.x1 + rowH(c) * 2) * S));
+  const d = px(bmp, xa, y, xb - xa, 1).data;
+  const near = (i: number) => key.some((k) => (d[i] - k.rgb[0]) ** 2 + (d[i + 1] - k.rgb[1]) ** 2 + (d[i + 2] - k.rgb[2]) ** 2 <= tol * tol);
+  let lo = -1, hi = -1;
+  for (let x = 0; x < xb - xa; x++) if (near(x * 4)) { if (lo < 0) lo = x; hi = x; }
+  if (lo < 0 || hi - lo < rowH(c) * S * 0.8) return null;
+  return [(xa + lo) / S, (xa + hi + 1) / S];
 }
 
 /**

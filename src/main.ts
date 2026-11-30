@@ -6,7 +6,7 @@ import { callAi, canCallDirect, errCopy } from "./ai";
 import { inArtifact, whenArtifact } from "./artifact";
 import { cellKeyColor, chartBitmap, chartKey, clearBitmaps, splitChartByGap, labelColor, sharpRows, rowWindow, sizeLabelColors, sizeLineRange, drawGrid, drawPdfFull, drawPdfRows, explainStrip, hitCell, legendCanvas, sampleRowColors, yarnHex, type ViewOpts } from "./chart";
 import { getFile, putFile } from "./db";
-import { getCell, longestFloat, rowColors } from "./drawing";
+import { getCell, hexToRgb, longestFloat, rowColors } from "./drawing";
 import {
   applyDrawing, colorsInText, currentRow, currentTab, directionText, jumpTo, key, lastWorked, partNames, partProgress, partRows, partStitches, spanParts, rowNarrative, averagePace, estimateFor, remainingFor, patternPace, stitchesOnNeedle, finishText, etaText, continuousKnitMs, castLabel, flexibleRow, addRowAfter, removeRow, workIn, workStart, workStop, sideOf, stepNext, stepPrev, resetPart, markBefore, rewindTo, EARLIER, repOf, repRowText, isSkipped, inExtraPass, upcomingRow, fmtDur,
 } from "./model";
@@ -1072,7 +1072,7 @@ function narrative(p: Pattern, r: Row) {
       if (!txt) { slot.textContent = "차트에서 이 단을 읽지 못했어요. '이 단 차트를 글로 풀기'를 써 보세요."; if (chunks.length) slot.after(chunkBox(p, r, chunks)); return; }
       slot.replaceWith(
         chunkBox(p, r, labelParts(chunksOf(txt), r.t)),
-        h("span", { class: "gen", text: "기기가 차트 그림을 읽은 거라 교차뜨기 방향(LC/RC)은 차트와 한 번 대조해 주세요." }),
+        h("span", { class: "gen", text: /교차|\b[LR][PT]?C\b|\bC\d/.test(txt) ? "기기가 차트 그림을 읽은 거라 교차뜨기 방향(LC/RC)은 차트와 한 번 대조해 주세요." : "기기가 차트 그림을 읽은 서술이에요. 차트와 한 번 대조해 주세요." }),
         h("div", { class: "actions" }, h("button", { class: "btn ghost", type: "button", text: "이 서술을 이 단에 저장", on: { click: () => {
           r.t = withEnd(r, txt); r.span = null; p.rev++; commit(p); render(); toast("이 단 서술로 저장했어요.");
         } } }), saveAllBtn(p, r.s)),
@@ -1245,7 +1245,9 @@ function chartRowStitches(p: Pattern, r: Row): Promise<RowStitch[] | null> {
       if (!p.legend || staleLegend(p)) await detectLegend(p);
       const bmp = await bmpForSize(p, pdf, page, await chartBitmap(pdf, p.id, page), r.s);
       const { readRow } = await import("./symbolid");
-      const key = p.colors.length >= 2 ? chartKey(bmp, (await textItems(pdf, page)).items) : [];
+      let key = p.colors.length >= 2 ? chartKey(bmp, (await textItems(pdf, page)).items) : [];
+      // 기호표에 "= MC"가 없으면(색 칸 옆에 "MC 블루"처럼만) 도안에 저장된 실 색으로
+      if (key.length < 2 && p.colors.filter((y) => y.hex).length >= 2) key = p.colors.filter((y) => y.hex).map((y) => ({ code: y.code, rgb: hexToRgb(y.hex!) }));
       return readRow(p, pdf, page, bmp, cn(r), ws, await sizeRangeOf(p, pdf, page, bmp, cn(r)), key);
     })();
     rowStitchCache.set(ck, c);
