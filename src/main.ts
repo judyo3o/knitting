@@ -1128,6 +1128,19 @@ async function drawSize(p: Pattern, s: string): Promise<DrawSize | null> {
   return { w, h: Math.min(400, n1 - n0 + 1), start: n0, why };
 }
 
+/** "CC 2코", "MC 126코 (겉뜨기)"처럼 한 색으로 몇 코 뜨는 묶음인가 */
+function yarnRun(c: string, code: string): boolean {
+  const e = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${e}(?:색|실)?\\s*\\d+\\s*코?(?:\\s*[\\(（][^)）]*[\\)）])*$`).test(c.trim());
+}
+/** 실 색 위에 읽기 좋은 글자색 */
+function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return "inherit";
+  const v = parseInt(m[1], 16), r = v >> 16, g = (v >> 8) & 255, bl = v & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * bl > 150 ? "#2B2420" : "#FFFFFF";
+}
+
 /** 서술 묶음 버튼 (누른 묶음까지 뜬 것으로 저장) + 진행 정보 */
 function chunkBox(p: Pattern, r: Row, chunks: string[]) {
   const k = key(r.s, r.n);
@@ -1137,8 +1150,13 @@ function chunkBox(p: Pattern, r: Row, chunks: string[]) {
   const box = h("div", { class: "chunks", role: "list" });
   chunks.forEach((c, i) => {
     const codes = colorsInText(c, p.colors);
-    const dot = codes.length ? h("span", { class: "dot", style: { background: yarnHex(p.colors.find((y) => y.code === codes[0]), p.colors.findIndex((y) => y.code === codes[0])) } }) : null;
-    const b = h("button", { class: "chunk" + (SHOW_MARK.test(c) ? " rep-mark" : "") + (i <= at ? " done" : "") + (i === at ? " last" : ""), type: "button", role: "listitem", "aria-pressed": String(i <= at) }, dot, c);
+    const yi = codes.length ? p.colors.findIndex((y) => y.code === codes[0]) : -1;
+    const hex = codes.length ? yarnHex(p.colors[yi], Math.max(0, yi)) : null;
+    // 배색 서술의 한 색 묶음("CC 2코")은 그 실 색으로 칠한다
+    const fill = hex && codes.length === 1 && yarnRun(c, codes[0]);
+    const dot = hex && !fill ? h("span", { class: "dot", style: { background: hex } }) : null;
+    const b = h("button", { class: "chunk" + (fill ? " yarnfill" : "") + (SHOW_MARK.test(c) ? " rep-mark" : "") + (i <= at ? " done" : "") + (i === at ? " last" : ""), type: "button", role: "listitem", "aria-pressed": String(i <= at) }, dot, c);
+    if (fill && hex) { b.style.setProperty("--yc", hex); b.style.setProperty("--yt", inkOn(hex)); }
     b.onclick = () => {
       if (p.part[k] && p.part[k].i === i) {
         if (i === 0) delete p.part[k];
