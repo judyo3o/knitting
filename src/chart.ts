@@ -483,14 +483,35 @@ export function chartKey(bmp: Bitmap, items: TI[]): { code: string; rgb: RGB }[]
   return out.length >= 2 ? out : [];
 }
 
+/** 기호표에서 글자(예: "코 없음", "no stitch") 바로 왼쪽 색 칸의 색. 없으면 null */
+export function legendSwatch(bmp: Bitmap, items: TI[], re: RegExp): RGB | null {
+  const S = bmp.scale;
+  const it = items.find((i) => re.test(i.str));
+  if (!it) return null;
+  const y = Math.round((it.y - it.h * 0.4) * S);
+  const xa = Math.round((it.x - it.h * 2.2) * S), xb = Math.round((it.x - 0.5) * S);
+  if (xb - xa < 2) return null;
+  const d = px(bmp, xa, y, xb - xa, 1).data;
+  const ink: number[] = [];
+  for (let x = 0; x < xb - xa; x++) if (d[x * 4] + d[x * 4 + 1] + d[x * 4 + 2] < 735) ink.push(x);
+  if (ink.length < 3) return null;
+  const mid = Math.round((ink[0] + ink[ink.length - 1]) / 2);
+  return [d[mid * 4], d[mid * 4 + 1], d[mid * 4 + 2]];
+}
+/** 코 없음 칸 (기호표 색으로 찾은 것) */
+export const NO_STITCH = "·none";
+
 /** 칸 가운데 색 → 가장 가까운 KEY 기호 */
 export function cellKeyColor(bmp: Bitmap, r: { x0: number; x1: number; y0: number; y1: number }, key: { code: string; rgb: RGB }[], maxDist = Infinity): string | null {
   const S = bmp.scale, w = r.x1 - r.x0, hh = r.y1 - r.y0;
   const d = px(bmp, (r.x0 + w * 0.25) * S, (r.y0 + hh * 0.25) * S, w * 0.5 * S, hh * 0.5 * S).data;
   // 가운데 점들의 밝기 중앙값 색 (격자선·번진 가장자리에 덜 흔들리게)
-  const pts: [number, number, number][] = [];
+  let pts: [number, number, number][] = [];
   for (let i = 0; i < d.length; i += 4) pts.push([d[i], d[i + 1], d[i + 2]]);
   if (!pts.length) return null;
+  // 칸 위의 검은 점·선(플로트 걸기 표시 등)은 빼고 바탕색으로 (잉크가 칸 대부분을 덮은 기호 칸은 그대로)
+  const light = pts.filter((q) => q[0] + q[1] + q[2] > 300);
+  if (light.length >= pts.length * 0.25 && light.length < pts.length) pts = light;
   pts.sort((a, b) => a[0] + a[1] + a[2] - (b[0] + b[1] + b[2]));
   const [R, G, B] = pts[Math.floor(pts.length / 2)];
   let best: string | null = null, bd = Infinity;
@@ -505,12 +526,61 @@ export function cellKeyColor(bmp: Bitmap, r: { x0: number; x1: number; y0: numbe
 export function keyRowRange(bmp: Bitmap, c: Chart, n: number, key: { code: string; rgb: RGB }[], tol = 60): [number, number] | null {
   const S = bmp.scale, y = rowY(c, n) * S;
   const xa = Math.max(0, Math.floor((c.x0 - rowH(c) * 2) * S)), xb = Math.min(bmp.canvas.width, Math.ceil((c.x1 + rowH(c) * 2) * S));
-  const d = px(bmp, xa, y, xb - xa, 1).data;
-  const near = (i: number) => key.some((k) => (d[i] - k.rgb[0]) ** 2 + (d[i + 1] - k.rgb[1]) ** 2 + (d[i + 2] - k.rgb[2]) ** 2 <= tol * tol);
-  let lo = -1, hi = -1;
-  for (let x = 0; x < xb - xa; x++) if (near(x * 4)) { if (lo < 0) lo = x; hi = x; }
-  if (lo < 0 || hi - lo < rowH(c) * S * 0.8) return null;
-  return [(xa + lo) / S, (xa + hi + 1) / S];
+  // 단 가운데와 그 위아래 조금(가로 격자선에 걸려도 되게) 세 줄 중 하나라도 실 색이면 칸
+  const lines = [0, -0.22, 0.22].map((f) => px(bmp, xa, y + f * rowH(c) * S, xb - xa, 1).data);
+  // 종이 바탕색(차트 왼쪽 바깥): 아이보리 실처럼 바탕과 비슷한 색은 바탕보다 실 색에 더 가까워야 칸으로 친다
+  const bgD = px(bmp, Math.max(0, xa - rowH(c) * S), y, 1, 1).data;
+  const bg: RGB = [bgD[0], bgD[1], bgD[2]];
+  const nearIn = (d: Uint8ClampedArray, i: number) => {
+    const dist = (c3: RGB) => (d[i] - c3[0]) ** 2 + (d[i + 1] - c3[1]) ** 2 + (d[i + 2] - c3[2]) ** 2;
+    const db = Math.min(dist(bg), dist([255, 255, 255]));
+    return key.some((k) => { const dk = dist(k.rgb); return dk <= tol * tol && dk < db; });
+  };
+  const near = (i: number) => lines.some((d) => nearIn(d, i));
+  // 실 색 픽셀이 이어진 구간 중 가장 긴 것 (격자선·마커선 같은 짧은 틈은 잇고, 차트 옆 세로선·글자는 떨어져 나간다)
+  const gap = rowH(c) * S * 1.3, minRun = Math.max(2, rowH(c) * S * 0.3);
+  // 실 색 픽셀이 이어진 조각들 (테두리 선 옆 번진 한두 픽셀 같은 짧은 조각은 버린다)
+  const pieces: [number, number][] = [];
+  let run: [number, number] | null = null;
+  for (let x = 0; x < xb - xa; x++) {
+    if (near(x * 4)) { if (run && x === run[1] + 1) run[1] = x; else { if (run) pieces.push(run); run = [x, x]; } }
+  }
+  if (run) pieces.push(run);
+  let best: [number, number] | null = null, cur: [number, number] | null = null;
+  for (const pc of pieces.filter((q) => q[1] - q[0] + 1 >= minRun)) {
+    if (cur && pc[0] - cur[1] <= gap) cur[1] = pc[1];
+    else { if (cur && (!best || cur[1] - cur[0] > best[1] - best[0])) best = cur; cur = [pc[0], pc[1]]; }
+  }
+  if (cur && (!best || cur[1] - cur[0] > best[1] - best[0])) best = cur;
+  if (!best || best[1] - best[0] < rowH(c) * S * 0.8) return null;
+  return [(xa + best[0]) / S, (xa + best[1] + 1) / S];
+}
+
+/**
+ * 배색 단의 칸 수: 칸 너비가 단 높이와 조금만 달라도 100칸 넘는 단에서는 몇 칸씩 어긋나서,
+ * 색이 바뀌는 자리가 칸 경계에 가장 잘 맞는 칸 수를 고른다 (색이 안 바뀌는 단은 단 높이로).
+ */
+export function keyRowCells(bmp: Bitmap, c: Chart, n: number, rg: [number, number], _key: { code: string; rgb: RGB }[]): number {
+  // 칸 사이 격자선이 칸 너비마다 되풀이되는 밝기 무늬: 그 주기에 가장 잘 맞는 칸 수 (위상과 상관없이)
+  const S = bmp.scale, hh = rowH(c);
+  const x0 = Math.round(rg[0] * S), x1 = Math.round(rg[1] * S), w = x1 - x0;
+  const guess = Math.max(1, Math.round((rg[1] - rg[0]) / hh));
+  if (w < 8) return guess;
+  // 단 가운데 한 줄만 보면 색 칸 경계에 흔들리니 단 높이 가운데 절반을 세로로 평균
+  const yA = Math.round((rowY(c, n) - hh * 0.25) * S), yH = Math.max(1, Math.round(hh * 0.5 * S));
+  const d = px(bmp, x0, yA, w, yH).data;
+  const v = new Float64Array(w);
+  for (let y = 0; y < yH; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; v[x] += d[i] + d[i + 1] + d[i + 2]; }
+  let mean = 0; for (const a of v) mean += a; mean /= w;
+  let bestN = guess, bestS = -1;
+  for (let cnt = Math.max(1, Math.floor(guess * 0.92)); cnt <= Math.ceil(guess * 1.08); cnt++) {
+    const cw = w / cnt;
+    let re = 0, im = 0;
+    for (let x = 0; x < w; x++) { const a = v[x] - mean, t = (2 * Math.PI * x) / cw; re += a * Math.cos(t); im += a * Math.sin(t); }
+    const sc = Math.hypot(re, im);
+    if (sc > bestS) { bestS = sc; bestN = cnt; }
+  }
+  return bestN;
 }
 
 /**

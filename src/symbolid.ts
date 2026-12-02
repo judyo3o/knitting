@@ -1,5 +1,5 @@
 /** 차트에서 누른 칸의 기호 → 기법 이름 (기기에서) */
-import { cellKeyColor, keyRowRange, type Bitmap } from "./chart";
+import { cellKeyColor, keyRowCells, keyRowRange, NO_STITCH, type Bitmap } from "./chart";
 import { renderPage, renderRegion, textItems, type Pdf } from "./pdf";
 import { rowH, rowY, stitchAxis, type Chart } from "./pdfgeom";
 import { rowText, type RowStitch } from "./symbols";
@@ -329,14 +329,14 @@ export async function readRow(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, n
   const rg = range || auto;
   if (key.length && rg) {
     const hh = rowH(c), yT = rowY(c, n) - hh / 2;
-    const cnt = Math.round((rg[1] - rg[0]) / hh);
+    const cnt = auto ? keyRowCells(bmp, c, n, rg, key) : Math.round((rg[1] - rg[0]) / hh);
     if (cnt >= 1) {
       const cw = (rg[1] - rg[0]) / cnt;
       const order = [...Array(cnt).keys()];
       if (!fromLeft) order.reverse();
       // 범위를 스스로 찾았으면 실 색과 먼 칸(코 없음 회색 등)은 코가 아니다
       const cells = order.map((i) => ({ name: cellKeyColor(bmp, { x0: rg[0] + i * cw, x1: rg[0] + (i + 1) * cw, y0: yT, y1: yT + hh }, key, auto ? 70 : Infinity) || (auto ? "" : "?"), sym: "", cells: 1, yarn: true, x0: rg[0] + i * cw, x1: rg[0] + (i + 1) * cw }));
-      return auto ? cells.filter((x) => x.name) : cells;
+      return cells.filter((x) => x.name !== NO_STITCH && (!auto || x.name));
     }
   }
   const R = await rowCtx(pdf, page, bmp, c, n);

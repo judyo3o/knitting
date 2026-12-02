@@ -4,7 +4,7 @@ import { chunksOf, labelParts, splitNarrative, stitchesThrough, SHOW_MARK } from
 import { MAX_TOKENS } from "./config";
 import { callAi, canCallDirect, errCopy } from "./ai";
 import { inArtifact, whenArtifact } from "./artifact";
-import { cellKeyColor, chartBitmap, chartKey, clearBitmaps, splitChartByGap, labelColor, sharpRows, rowWindow, sizeLabelColors, sizeLineRange, drawGrid, drawPdfFull, drawPdfRows, explainStrip, hitCell, legendCanvas, sampleRowColors, yarnHex, type ViewOpts } from "./chart";
+import { cellKeyColor, chartBitmap, chartKey, clearBitmaps, splitChartByGap, labelColor, sharpRows, rowWindow, sizeLabelColors, sizeLineRange, drawGrid, drawPdfFull, drawPdfRows, explainStrip, hitCell, legendCanvas, legendSwatch, NO_STITCH, sampleRowColors, yarnHex, type ViewOpts } from "./chart";
 import { getFile, putFile } from "./db";
 import { getCell, hexToRgb, longestFloat, rowColors } from "./drawing";
 import {
@@ -1248,6 +1248,11 @@ function chartRowStitches(p: Pattern, r: Row): Promise<RowStitch[] | null> {
       let key = p.colors.length >= 2 ? chartKey(bmp, (await textItems(pdf, page)).items) : [];
       // 기호표에 "= MC"가 없으면(색 칸 옆에 "MC 블루"처럼만) 도안에 저장된 실 색으로
       if (key.length < 2 && p.colors.filter((y) => y.hex).length >= 2) key = p.colors.filter((y) => y.hex).map((y) => ({ code: y.code, rgb: hexToRgb(y.hex!) }));
+      // 기호표의 '코 없음' 칸 색: 이 색 칸은 코가 아니다 (아이보리처럼 밝은 실과 헷갈리지 않게)
+      if (key.length >= 2) {
+        const none = legendSwatch(bmp, (await textItems(pdf, page)).items, /코\s*없음|no\s*stitch/i);
+        if (none) key = [...key, { code: NO_STITCH, rgb: none }];
+      }
       return readRow(p, pdf, page, bmp, cn(r), ws, await sizeRangeOf(p, pdf, page, bmp, cn(r)), key);
     })();
     rowStitchCache.set(ck, c);
