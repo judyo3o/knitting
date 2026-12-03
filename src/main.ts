@@ -616,7 +616,7 @@ function chartArea(p: Pattern, r: Row, side: "RS" | "WS", round: boolean, yarnBo
       cv.append(h("p", { class: "empty", text: "이 기기에 원본 PDF가 없어요. 원본을 올린 기기에서 이 앱을 한 번 열면 같은 Claude 계정의 다른 기기에서도 자동으로 받아져요. 지금 바로 보려면 '진행 기록' 화면의 'PDF 다시 연결'로 골라주세요." }));
       return;
     }
-    const bmp = await bmpForSize(p, pdf, page, await chartBitmap(pdf, p.id, page), r.s);
+    const bmp = await bmpForSize(p, pdf, page, await chartBitmap(pdf, p.id, page, p.chartBox?.[page]), r.s);
     if (seq !== renderSeq) return;
     // 이 단이 차트에 없으면(고무단처럼 차트 없이 서술로만 뜨는 파트) 그냥 '차트 없음'
     // 가이드 라인 파트(고무단)는 차트 단이 아니라 가이드 줄을 보여 준다 (단 번호가 차트와 겹쳐도 — 소매 고무단 1단 ≠ 소매 차트 1단)
@@ -1243,7 +1243,7 @@ function chartRowStitches(p: Pattern, r: Row): Promise<RowStitch[] | null> {
       const pdf = await pdfOf(p);
       if (!pdf) return null;
       if (!p.legend || staleLegend(p)) await detectLegend(p);
-      const bmp = await bmpForSize(p, pdf, page, await chartBitmap(pdf, p.id, page), r.s);
+      const bmp = await bmpForSize(p, pdf, page, await chartBitmap(pdf, p.id, page, p.chartBox?.[page]), r.s);
       const { readRow } = await import("./symbolid");
       let key = p.colors.length >= 2 ? chartKey(bmp, (await textItems(pdf, page)).items) : [];
       // 기호표에 "= MC"가 없으면(색 칸 옆에 "MC 블루"처럼만) 도안에 저장된 실 색으로
@@ -1310,7 +1310,7 @@ function guideOf(p: Pattern, r: Row): Promise<{ page: number; g: Guide } | null>
     c = (async () => {
       const pdf = await pdfOf(p);
       if (!pdf) return null;
-      const bmp = await bmpForSize(p, pdf, page, await chartBitmap(pdf, p.id, page), r.s);
+      const bmp = await bmpForSize(p, pdf, page, await chartBitmap(pdf, p.id, page, p.chartBox?.[page]), r.s);
       if (!bmp.charts.length) return null;
       const topC = [...bmp.charts].sort((a: Chart, b: Chart) => rowY(a, a.nMax) - rowY(b, b.nMax))[0];
       const range = await sizeRangeOf(p, pdf, page, bmp, topC.nMax);

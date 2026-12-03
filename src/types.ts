@@ -56,6 +56,8 @@ export type Pattern = {
   readPages: number[];
   pdfHash?: string;
   photo?: string | null; // 완성 사진 썸네일 (JPEG data URL) · null = 도안에서 찾아봤지만 없음
+  /** 글자를 못 읽는 PDF(숫자 글꼴이 깨진 것)의 차트 테두리를 손으로 적어 둔 것: 쪽 → 격자 바깥선 (pt, 위에서부터) */
+  chartBox?: Record<string, ChartBox>;
   remote?: { type: "pdf" | "images"; ids: string[]; sig: string }; // 원본 파일을 아티팩트 저장소에 올린 것 (같은 계정 다른 기기에서 받기)
   rev: number;
   updatedAt: number;
@@ -114,3 +116,6 @@ export type GaugeSet = {
 };
 /** 스와치를 정해진 콧수·단수로 뜨고 전체 너비·길이(cm)를 재는 게이지 */
 export type Swatch = { st: number; rows: number; w: number; h: number };
+
+/** 차트 격자 바깥선 (pt, 쪽 위에서부터): nMin단이 아래(yBot), nMax단이 위(yTop) */
+export type ChartBox = { nMin: number; nMax: number; x0: number; x1: number; yTop: number; yBot: number };

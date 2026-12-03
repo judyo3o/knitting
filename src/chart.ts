@@ -2,7 +2,7 @@
 import { chartFor, findCharts, rowH, rowY, sizeList, type Chart } from "./pdfgeom";
 import { MAX_PIXELS, renderPage, renderRegion, textItems, pageSize, type Pdf } from "./pdf";
 import { cellAspect, dominantColors, getCell, hasRow, rowIndex } from "./drawing";
-import type { Drawing, Side, Yarn } from "./types";
+import type { ChartBox, Drawing, Side, Yarn } from "./types";
 
 export const MARK = "rgba(191, 221, 242, 0.45)"; // 하늘 · 지금 단
 export const MARK_LINE = "#DE8D9F"; // 핑크 실 테두리·화살표
@@ -12,13 +12,21 @@ export type Bitmap = { canvas: HTMLCanvasElement; scale: number; charts: Chart[]
 const bmpCache = new Map<string, Promise<Bitmap>>();
 
 /** 차트 쪽 비트맵: 한 단이 약 20px, 전체 1000만 픽셀 이하 */
-export function chartBitmap(pdf: Pdf, pdfKey: string, page: number): Promise<Bitmap> {
-  const k = pdfKey + ":" + page;
+/** 손으로 적어 둔 차트 테두리 → Chart (단 n의 가운데 y = a + b·n, b < 0) */
+export function boxChart(bx: ChartBox): Chart {
+  const b = -(bx.yBot - bx.yTop) / (bx.nMax - bx.nMin + 1);
+  const a = bx.yBot + b / 2 - b * bx.nMin; // nMin단 가운데 = 아래 선에서 반 단 위
+  return { a, b, nMin: bx.nMin, nMax: bx.nMax, axes: [bx.x0 - 8, bx.x1 + 8], x0: bx.x0, x1: bx.x1 };
+}
+export function chartBitmap(pdf: Pdf, pdfKey: string, page: number, box?: ChartBox | null): Promise<Bitmap> {
+  const k = pdfKey + ":" + page + (box ? ":box" : "");
   let p = bmpCache.get(k);
   if (!p) {
     p = (async () => {
       const t = await textItems(pdf, page);
       const charts = findCharts(t.items, t.w);
+      // 숫자 글꼴을 못 읽어 차트를 못 찾았으면 손으로 적어 둔 테두리로
+      if (!charts.length && box) charts.push(boxChart(box));
       const b = charts.length ? Math.min(...charts.map(rowH)) : 6;
       let scale = 20 / b;
       const maxScale = Math.sqrt(MAX_PIXELS / (t.w * t.h));

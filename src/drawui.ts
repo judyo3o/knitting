@@ -342,7 +342,7 @@ export function openEditor(p: Pattern, part: string, o: { onSave: () => void; st
     const page = partRows(p, part).find((r) => r.ch)?.ch || p.secs[part]?.ch;
     const pdf = await pdfOf(p);
     if (!pdf || !page) return toast("이 파트에 연결된 PDF 차트 쪽이 없어요. 진행 화면의 '차트 쪽 바꾸기'로 먼저 골라주세요.", 4200);
-    const bmp = await chartBitmap(pdf, p.id, page);
+    const bmp = await chartBitmap(pdf, p.id, page, p.chartBox?.[page]);
     const c0 = chartFor(bmp.charts, d.start);
     if (!c0) return toast(`p${page}에서 단 번호 축을 찾지 못했어요. '이미지에서 불러오기'로 차트 부분을 잘라 올려주세요.`, 4200);
     const ctx = bmp.canvas.getContext("2d", { willReadFrequently: true })!;
