@@ -21,7 +21,7 @@ import { openEditor, type DrawSize } from "./drawui";
 import { gaugeSummary, openGauge, setShapeAnalyzer } from "./gaugeui";
 import { gridUnits, lengthNow, rowGaugeFor } from "./period";
 import { $, ask, dialog, download, fmtDay, fmtFull, fmtShort, fmtSmart, fmtTime, h, toast } from "./ui";
-import type { Pattern, Row } from "./types";
+import type { Pattern, Row, Yarn } from "./types";
 import { rowText, stitchEdgeX, type RowStitch } from "./symbols";
 
 const app = $("#app");
@@ -1247,7 +1247,9 @@ function chartRowStitches(p: Pattern, r: Row): Promise<RowStitch[] | null> {
       const { readRow } = await import("./symbolid");
       let key = p.colors.length >= 2 ? chartKey(bmp, (await textItems(pdf, page)).items) : [];
       // 기호표에 "= MC"가 없으면(색 칸 옆에 "MC 블루"처럼만) 도안에 저장된 실 색으로
-      if (key.length < 2 && p.colors.filter((y) => y.hex).length >= 2) key = p.colors.filter((y) => y.hex).map((y) => ({ code: y.code, rgb: hexToRgb(y.hex!) }));
+      // 실 색을 도안과 다르게 바꿨으면(chartHex) 차트는 도안에 칠해진 색으로 읽는다
+      const chartCol = (y: Yarn) => y.chartHex || y.hex;
+      if (key.length < 2 && p.colors.filter(chartCol).length >= 2) key = p.colors.filter(chartCol).map((y) => ({ code: y.code, rgb: hexToRgb(chartCol(y)!) }));
       // 기호표의 '코 없음' 칸 색: 이 색 칸은 코가 아니다 (아이보리처럼 밝은 실과 헷갈리지 않게)
       if (key.length >= 2) {
         const none = legendSwatch(bmp, (await textItems(pdf, page)).items, /코\s*없음|no\s*stitch/i);

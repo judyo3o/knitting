@@ -20,7 +20,7 @@ export type Row = {
 };
 
 /** 배색 도안의 색 (도안 표기 그대로) */
-export type Yarn = { code: string; name: string | null; hex: string | null };
+export type Yarn = { code: string; name: string | null; hex: string | null; chartHex?: string | null }; // chartHex: 도안 차트에 칠해진 색 (내 실 색과 다르게 뜰 때 차트 읽기용)
 
 export type SecInfo = { ch?: number | null; round?: boolean; odd?: Side };
 
