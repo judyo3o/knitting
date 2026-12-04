@@ -494,7 +494,15 @@ function narrSeq(p: Pattern, s: string): { items: { row: Row; label: string; tex
 
 /** 기장 줄이기로 건너뛰는 단들의 차트 단 번호 (차트에 연한 회색으로) */
 function skipOnPage(p: Pattern, s: string): Set<number> {
-  return new Set(partRows(p, s).filter((x) => isSkipped(p, s, x.n)).map(cn));
+  const list = partRows(p, s);
+  const out = new Set(list.filter((x) => isSkipped(p, s, x.n)).map(cn));
+  // 차트 단을 골라 이어 뜨는 파트(cn으로 연결): 그 사이에 건너뛴 차트 단도 연한 회색으로
+  if (list.some((x) => x.cn != null)) {
+    const used = new Set(list.filter((x) => !isSkipped(p, s, x.n)).map(cn));
+    const lo = Math.min(...used), hi = Math.max(...used);
+    for (let n = lo + 1; n < hi; n++) if (!used.has(n)) out.add(n);
+  }
+  return out;
 }
 
 function chartArea(p: Pattern, r: Row, side: "RS" | "WS", round: boolean, yarnBox: HTMLElement) {
