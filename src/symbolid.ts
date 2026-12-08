@@ -576,6 +576,28 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
   // 글자 칸인데 글자 기호표에 없으면(예: '|') 그림 기호 중에서만 고른다
   const cands = token ? tmpls.filter((tm) => !tm.entry.sym && tm.canvas && tm.canvas.width / tm.canvas.height / cellRatio < 1.5) : tmpls;
   const IN = 0.16; // 테두리·격자선을 빼고 안쪽만 비교
+  // 단 전체를 한 색으로 칠한 경우(무늬 단 강조): 그 색은 기호 뜻이 아니다 → 흰 바탕 칸으로 보고 비교 (분홍 칸 = M1R 같은 기호표와 헷갈리지 않게)
+  const bgAt = (kk: number) => {
+    const px = Math.round(B[kk] + (B[kk + 1] - B[kk]) * 0.14), py = Math.round((yTop + h * 0.14) * S - OY);
+    const i = (py * img.width + px) * 4;
+    return [img.data[i], img.data[i + 1], img.data[i + 2]];
+  };
+  const myBg = bgAt(k);
+  const tinted = Math.max(...myBg) - Math.min(...myBg) >= 8 && myBg[0] + myBg[1] + myBg[2] < 3 * 253;
+  let rowBand = false;
+  if (tinted && M >= 6) {
+    let same = 0;
+    for (let kk = 0; kk < M; kk++) { const c2 = bgAt(kk); if (Math.abs(c2[0] - myBg[0]) + Math.abs(c2[1] - myBg[1]) + Math.abs(c2[2] - myBg[2]) < 24) same++; }
+    rowBand = same >= M * 0.8;
+  }
+  const plainBg = (f: Uint8ClampedArray) => {
+    if (rowBand) for (let i = 0; i < f.length; i += 4) {
+      // 바탕색에 가까운 칸만 흰색으로 (기호 획이 섞인 칸은 그 진하기만큼 남긴다)
+      const d = Math.abs(f[i + 1] - myBg[0]) + Math.abs(f[i + 2] - myBg[1]) + Math.abs(f[i + 3] - myBg[2]);
+      if (d < 30) { f[i + 1] = 255; f[i + 2] = 255; f[i + 3] = 255; }
+    }
+    return f;
+  };
   /** 칸 cL..cR을 한 기호로 보고 기호표에서 가장 닮은 것 (빈 칸이면 undefined) */
   const match = (cL: number, cR: number): { e: LegendEntry; d: number; start: number; cells: number } | null | undefined => {
     const cells = cR - cL + 1;
@@ -583,6 +605,10 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
     const sx = B[cL], cw = B[cR + 1] - B[cL], chh = h * S;
     // 글자 칸(기호표엔 그림으로만 있는 '|' 등)은 그 글자를 칸 가운데에 그려서 비교 — 칸 안 위치와 상관없게
     const b = token ? features(glyphCell(token, cellRatio), 0, 0, 0, 0, W, H, true) : features(img, sx + lat.w * IN, yTop * S - OY + chh * IN, cw - 2 * lat.w * IN, chh * (1 - 2 * IN), W, H);
+    // 한 칸 기호는 칸 안에서 조금 옆으로 그려진 것도 있다(줄 끝 칸 등): 좌우로 조금 옮긴 그림과도 비교해 가장 닮은 것
+    plainBg(b);
+    const bs = token || cells > 1 ? [b] : [b, ...[-0.1, 0.1].map((f) => plainBg(features(img, sx + lat.w * (IN + f), yTop * S - OY + chh * IN, cw - 2 * lat.w * IN, chh * (1 - 2 * IN), W, H)))];
+    const score = (a2: Uint8ClampedArray) => Math.min(...bs.map((bb, j) => symbolScore(a2, bb, W, H) + 0.35 * symbolScore(a2, bb, W, H, 0) + (j ? 0.03 : 0)));
     // 격자선도 획도 없는 넓은 빈 곳(모양 낸 가장자리 바깥)은 칸이 아니다
     if (!token && cells > 1 && !b.some((v, i) => i % 4 === 0 && v > 0)) return undefined;
     // 교차뜨기 방향: 칸 가운데를 끊기지 않고 지나가는 선이 \\ 인가 / 인가
@@ -591,6 +617,7 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
     // 안뜨기 교차(PC)의 짧은 가로줄은 원본 픽셀에서 찾는다 (줄인 그림에선 사선과 섞여 놓친다)
     const dashB = !token && cells > 1 ? dashRaw(img, sx + lat.w * 0.1, yTop * S - OY, sx + cw - lat.w * 0.1, yTop * S - OY + chh) : null;
     let best: { e: LegendEntry; d: number; start: number; cells: number } | null = null;
+    let bestTm: (typeof cands)[number] | null = null, second: { e: LegendEntry; d: number; start: number; cells: number; tm: (typeof cands)[number] } | null = null;
     for (const tm of cands) {
       if (!tm.canvas) continue;
       const tw = tm.canvas.width, th = tm.canvas.height;
@@ -610,16 +637,36 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
       const dirPen = dirB != null && da != null && Math.sign(da) !== Math.sign(dirB) ? 0.25 : 0;
       // 허용 오차 없는 비교를 조금 더해 좌우 대칭인 교차뜨기(LC/RC)를 가른다 (위로 지나가는 선은 끊기지 않음)
       // 두 단에 걸친 세로로 긴 기호(1단 WS·2단 RS를 한 V로 그린 걸러뜨기 등): 칸 하나는 그 위 반 또는 아래 반
-      let shapeD = symbolScore(a, b, W, H) + 0.35 * symbolScore(a, b, W, H, 0), wantD = want;
+      let shapeD = score(a), wantD = want;
       if (cells === 1 && want < 0.7 && want > 0.3) {
         for (const top of [true, false]) {
           const ah = features(tpix(tm.canvas), tw * IN, top ? th * IN * 0.5 : th * 0.5, tw * (1 - 2 * IN), th * 0.5 * (1 - IN), W, H);
-          const dh = symbolScore(ah, b, W, H) + 0.35 * symbolScore(ah, b, W, H, 0);
+          const dh = score(ah);
           if (dh < shapeD) { shapeD = dh; wantD = want * 2; }
         }
       }
       const d = shapeD + dirPen + dashPen + 0.08 * Math.abs(Math.log(Math.max(0.3, wantD) / cells)) + (!token && spanOf(tm.entry) != null && spanOf(tm.entry) !== cells ? 0.4 : 0) + (!token && cells > 1 && spanOf(tm.entry) == null && /[a-z]/i.test(tm.entry.sym) ? 0.25 : 0); // 여러 칸인데 글자 기호(L, R…)는 거의 아님 // 칸 수가 다른 교차뜨기는 아님
-      if (!best || d < best.d) best = { e: tm.entry, d, start: cL, cells };
+      if (!best || d < best.d) { second = best && bestTm ? { ...best, tm: bestTm } : second; best = { e: tm.entry, d, start: cL, cells }; bestTm = tm; }
+      else if (!second || d < second.d) second = { e: tm.entry, d, start: cL, cells, tm };
+    }
+    // 여러 칸 상자 가운데 한 칸 기호를 그린 경우(두 칸 상자 안 O): 늘려 비교하면 O와 ↺가 거의 같아진다
+    // → 가장 닮은 둘을 잉크가 있는 부분만 같은 크기로 잘라 다시 비교
+    if (!token && cells > 1 && best && bestTm && second && second.d - best.d < 0.05 && spanOf(best.e) == null && spanOf(second.e) == null && bestTm.canvas && second.tm.canvas) {
+      const N = 16;
+      const inkBox = (im: ImageData, x0: number, y0: number, x1: number, y1: number) => {
+        let bx0 = Infinity, by0 = Infinity, bx1 = -1, by1 = -1;
+        for (let y = Math.max(0, Math.floor(y0)); y < Math.min(im.height, y1); y++)
+          for (let x = Math.max(0, Math.floor(x0)); x < Math.min(im.width, x1); x++) {
+            const i = (y * im.width + x) * 4;
+            if (im.data[i] + im.data[i + 1] + im.data[i + 2] < 3 * 110) { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+          }
+        if (bx1 < 0) return null;
+        const side = Math.max(bx1 - bx0, by1 - by0) + 1, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+        return features(im, cx - side / 2, cy - side / 2, side, side, N, N);
+      };
+      const bb = inkBox(img, sx + lat.w * IN, yTop * S - OY + chh * IN, sx + cw - lat.w * IN, yTop * S - OY + chh * (1 - IN));
+      const norm = (c: HTMLCanvasElement) => { const tp = tpix(c); const f = inkBox(tp, c.width * IN, c.height * IN, c.width * (1 - IN), c.height * (1 - IN)); return f && bb ? symbolScore(f, bb, N, N) : Infinity; };
+      if (bb && norm(second.tm.canvas) < norm(bestTm.canvas) - 0.03) best = { e: second.e, d: best.d, start: cL, cells };
     }
     return best;
   };
