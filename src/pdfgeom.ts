@@ -174,7 +174,7 @@ function splitByGap(col: Pt[], k = 0): Pt[][] {
 export function stitchAxis(items: TItem[], c: Chart): { x0: number; x1: number; max: number; a: number; b: number } | null {
   const h = rowH(c);
   const yBot = rowY(c, c.nMin) + h / 2, yTopC = rowY(c, c.nMax) - h / 2;
-  const nearAxis = (x: number) => c.axes.some((a) => Math.abs(a - x) < h * 1.5);
+  const nearAxis = (x: number) => c.axes.some((a) => Math.abs(a - x) < h * 1.2); // 단 번호 줄 바로 옆 마지막 코 번호("22")는 남긴다
   const pick = (lo: number, hi: number) => items.filter((i) => /^\s*\d{1,3}\s*$/.test(i.str) && i.y > lo && i.y < hi && i.x >= c.x0 - 2 && i.x + i.w <= c.x1 + 2 && !nearAxis(i.x + i.w / 2));
   // 같은 줄(높이)에 놓인 숫자만 — 바로 아래 쪽 번호("24") 같은 다른 숫자가 섞이면 코 번호 축을 못 찾는다
   const sameLine = (arr: TItem[]) => {

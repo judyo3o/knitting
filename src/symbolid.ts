@@ -314,6 +314,12 @@ function rowCtx(pdf: Pdf, page: number, bmp: Bitmap, c: Chart, n: number): Promi
     const lat = gridLattice(thinLine, c.x0 * S, c.x1 * S, yA, yB, ax ? { w: Math.abs(ax.b) * S, edge: (ax.a + ax.b * 0.5) * S } : null);
     // 칸 경계는 실제로 찾은 격자선 위치로 (너비×번호로 계산하면 칸이 많을 때 오차가 쌓인다)
     const B = lat ? boundaries(lat.xs, lat.w) : [];
+    // 코 번호 축의 첫·끝 코까지 격자선을 못 찾았으면(굵은 바깥 테두리) 칸 너비만큼 이어 붙인다
+    if (lat && ax && B.length >= 2) {
+      const e0 = Math.min(ax.a + ax.b * 0.5, ax.a + ax.b * (ax.max + 0.5)) * S, e1 = Math.max(ax.a + ax.b * 0.5, ax.a + ax.b * (ax.max + 0.5)) * S;
+      while (B[0] - lat.w * 0.5 > e0 && B[0] - lat.w >= c.x0 * S) B.unshift(B[0] - lat.w);
+      while (B[B.length - 1] + lat.w * 0.5 < e1 && B[B.length - 1] + lat.w <= c.x1 * S) B.push(B[B.length - 1] + lat.w);
+    }
     return { h, yTop, S, OY, img, dark, lat, B, M: B.length - 1 };
   })();
   ctxCache.set(key, pr);
@@ -346,7 +352,19 @@ function cellExists(R: RowCtx, k: number): boolean {
   const top = Math.round(yTop * S), bot = Math.round((yTop + h) * S);
   const topOk = (x: number) => edge(top, x) || colored(x, top - m) || colored(x, top + m);
   const botOk = (x: number) => edge(bot, x) || colored(x, bot + m) || colored(x, bot - m);
-  return xs.filter((x) => topOk(Math.round(x)) && botOk(Math.round(x))).length >= 2;
+  const tb = xs.map((x) => [topOk(Math.round(x)), botOk(Math.round(x))]);
+  if (tb.filter(([t, b]) => t && b).length >= 2) return true;
+  // 두 단에 걸쳐 그린 기호(1단 WS·2단 RS를 한 V로 그린 걸러뜨기 등): 두 단 사이 가로선이 없다
+  // → 위나 아래 한쪽 선이 있고, 양옆 세로선이 이 단 높이 내내 이어지면 칸이 있는 것
+  if (tb.filter(([t]) => t).length < 2 && tb.filter(([, b]) => b).length < 2) return false;
+  const tol = Math.max(1, Math.round((B[k + 1] - B[k]) * 0.08));
+  const side = (xb: number) => {
+    const ya = Math.round((yTop + h * 0.1) * S), yb = Math.round((yTop + h * 0.9) * S);
+    let n = 0;
+    for (let yy = ya; yy < yb; yy++) for (let d = -tol; d <= tol; d++) if (dark(Math.round(xb) + d, yy)) { n++; break; }
+    return n / Math.max(1, yb - ya) > 0.85;
+  };
+  return side(B[k]) && side(B[k + 1]);
 }
 
 /**
