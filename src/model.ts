@@ -966,3 +966,5 @@ export function suggestReps(p: Pattern): { s: string; from: number; to: number; 
   }
   return out;
 }
+
+export { sideMeaning } from "./symbols";

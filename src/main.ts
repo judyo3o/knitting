@@ -8,7 +8,7 @@ import { cellKeyColor, chartBitmap, chartKey, clearBitmaps, splitChartByGap, lab
 import { getFile, putFile } from "./db";
 import { getCell, hexToRgb, longestFloat, rowColors } from "./drawing";
 import {
-  applyDrawing, colorsInText, currentRow, currentTab, directionText, jumpTo, key, lastWorked, partNames, partProgress, partRows, partStitches, spanParts, rowNarrative, averagePace, estimateFor, remainingFor, patternPace, stitchesOnNeedle, finishText, etaText, continuousKnitMs, castLabel, flexibleRow, addRowAfter, removeRow, workIn, workStart, workStop, sideOf, stepNext, stepPrev, resetPart, markBefore, rewindTo, EARLIER, repOf, repRowText, isSkipped, inExtraPass, upcomingRow, fmtDur,
+  applyDrawing, colorsInText, currentRow, currentTab, directionText, jumpTo, key, lastWorked, partNames, partProgress, partRows, partStitches, spanParts, rowNarrative, averagePace, estimateFor, remainingFor, patternPace, stitchesOnNeedle, finishText, etaText, continuousKnitMs, castLabel, flexibleRow, addRowAfter, removeRow, workIn, workStart, workStop, sideOf, sideMeaning, stepNext, stepPrev, resetPart, markBefore, rewindTo, EARLIER, repOf, repRowText, isSkipped, inExtraPass, upcomingRow, fmtDur,
 } from "./model";
 import { blobB64, canvasBlob, coverPhoto, renderRegion, textItems } from "./pdf";
 import type { Guide } from "./symbolid";
@@ -735,6 +735,10 @@ function symbolTap(p: Pattern, pdf: any, page: number, bmp: any, cv: HTMLElement
       where2 = `${where} · 차트 기호는 ${hit.name.trim()}(안면이라 반대로)`;
       title = real;
     }
+    // 면에 따라 뜨는 법이 다른 기호 ("1단(WS)=안뜨기, 2단(RS)=걸러뜨기"): 이 단 면에 맞는 것만
+    const sd = p.secs[p.tab]?.round ? "RS" : sideOf(p, rowObj);
+    const sm = hit.name && sd ? sideMeaning(hit.name, sd) : null;
+    if (sm) { title = sm; where2 = `${where} · ${sd === "WS" ? "안면(WS)" : "겉면(RS)"} 단이라`; }
     // 배색 도안: 칸 색으로 어느 실인지 (그림 기호 추정은 빼고, 글자 기호가 확실하면 같이)
     if (p.colors.length >= 2 && hit.rect) {
       // 차트에 색 KEY가 있으면 그 실제 색으로, 없으면 실 목록의 색으로
@@ -1234,7 +1238,7 @@ function saveAllBtn(p: Pattern, s: string) {
 const STITCH_INSTR = /(?:겉|안)\s*\d|겉뜨기\s*\d|안뜨기\s*\d|\b[kp]\d|\b(?:LC|RC|LPC|RPC|k2tog|ssk|p2tog|DS|KDS|PDS|M1[LR]?)\b/i;
 function wantsChartText(p: Pattern, r: Row) {
   const page = chartPage(p, r);
-  return !!page && p.src === "pdf" && !r.castOn && !r.auto && !(p.draw[r.s] && (view.useDrawing[r.s] ?? true)) && !STITCH_INSTR.test(r.t || "");
+  return !!page && p.src === "pdf" && !r.castOn && !r.auto && !(p.draw[r.s] && (view.useDrawing[r.s] ?? true)) && (!STITCH_INSTR.test(r.t || "") || !splitNarrative(rowNarrative(r), stitchesOnNeedle(p, r)).chunks.length); // 설명 문장에 DS 같은 말이 있어도 코 지시가 없으면 차트에서
 }
 const chartTextCache = new Map<string, Promise<string | null>>();
 /** 이 단 차트를 기기에서 읽은 칸들 (위치 포함, 같은 단은 다시 읽지 않음) */

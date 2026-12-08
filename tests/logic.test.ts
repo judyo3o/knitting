@@ -1147,3 +1147,52 @@ it("큰 도안은 단 목록을 줄여 올리고 받을 때 그대로 푼다", a
   expect(back2.info).toBe(p2.info);
   expect(back2.id).toBe("big2");
 });
+
+it("숫자 글꼴이 깨져 기호로 나온 차트 단 번호를 숫자로 되돌린다", async () => {
+  const { decodeSymbolDigits, findCharts } = await import("../src/pdfgeom");
+  // 글꼴마다 다른 엉뚱한 대응: 숫자 d → 기호
+  const encA = "#\"!*)('&%$", encB = "*)('&%$#\"!";
+  const enc = (n: number, e: string) => String(n).split("").map((c) => e[+c]).join("");
+  const items: any[] = [];
+  for (let n = 1; n <= 30; n++) {
+    const y = 500 - n * 5;
+    for (const x of [50, 300]) items.push({ str: enc(n, encA), x, y, w: 3, h: 2.5, f: "A" });
+    for (const x of [400, 650]) items.push({ str: enc(n, encB), x, y: y + 3, w: 3, h: 2.5, f: "B" });
+  }
+  items.push({ str: "(", x: 100, y: 100, w: 3, h: 10, f: "A" }); // 본문 괄호는 그대로
+  const d = decodeSymbolDigits(items);
+  expect(d.filter((i) => i.x === 50).map((i) => i.str).slice(0, 3)).toEqual(["1", "2", "3"]);
+  expect(d.filter((i) => i.x === 400).map((i) => i.str).slice(-2)).toEqual(["29", "30"]);
+  expect(d.find((i) => i.x === 100)!.str).toBe("(");
+  expect(findCharts(d, 800).map((c) => [c.nMin, c.nMax])).toEqual([[1, 30], [1, 30]]);
+  // 멀쩡한 숫자 페이지는 손대지 않는다
+  const plain = Array.from({ length: 30 }, (_, k) => ({ str: String(k + 1), x: 50, y: 500 - k * 5, w: 3, h: 2.5 }));
+  expect(decodeSymbolDigits(plain)).toBe(plain);
+});
+
+it("면에 따라 다른 기호 설명에서 이 단 쪽만 고른다", async () => {
+  const { sideMeaning } = await import("../src/model");
+  const v = "1단(WS) = 안면에서 안뜨기 (Purl), 2단(RS) = 겉면에서 실을 뒤에 두고 안뜨기 방향으로 1코 걸러뜨기 (Slip 1)";
+  expect(sideMeaning(v, "WS")).toBe("안면에서 안뜨기 (Purl)");
+  expect(sideMeaning(v, "RS")).toBe("겉면에서 실을 뒤에 두고 안뜨기 방향으로 1코 걸러뜨기 (Slip 1)");
+  expect(sideMeaning("(RS) 겉뜨기 / (WS) 안뜨기", "WS")).toBe("안뜨기");
+  expect(sideMeaning("(WS) 안뜨기 (RS) 실을 뒤에 두고 걸러뜨기", "RS")).toBe("실을 뒤에 두고 걸러뜨기");
+  expect(sideMeaning("K2tog, 왼코 모아 겉뜨기", "WS")).toBeNull();
+});
+
+it("코 지시 없는 설명 문장은 묶음이 아니라 안내로", async () => {
+  const { splitNarrative } = await import("../src/chunks");
+  const r = splitNarrative("뒷면의 사이즈별 차트를 참고해 독일식 경사뜨기 진행: 차트에 표기된 기호까지 뜬 뒤 화살표가 나오면 편물을 뒤집고, 실을 앞에 둔 채 DS 만들기. 총 6번 진행");
+  expect(r.chunks).toEqual([]);
+  expect(r.notes.length).toBe(1);
+  expect(splitNarrative("겉2, 안2, 겉2").chunks).toEqual(["겉2", "안2", "겉2"]);
+});
+
+it("깨진 글자가 섞인 기호 이름을 정리한다", async () => {
+  const { cleanBroken } = await import("../src/symbols");
+  const B = "\uFFFD";
+  expect(cleanBroken(`M${B}L [Make ${B} Left] : 왼코${B}늘리기`)).toBe("M1L [Make 1 Left] : 왼코 늘리기");
+  expect(cleanBroken(`K${B}tog [Knit ${B} Stitches Together] : ${B}코${B}왼코${B}모아${B}겉뜨기`)).toBe("K2tog [Knit 2 Stitches Together] : 2코 왼코 모아 겉뜨기");
+  expect(cleanBroken(`${B}/${B}RC, 왼코${B}위 1코${B}교차뜨기`)).toBe("1/1RC, 왼코 위 1코 교차뜨기");
+  expect(cleanBroken("겉뜨기")).toBe("겉뜨기");
+});

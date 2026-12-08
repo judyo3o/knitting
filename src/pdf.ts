@@ -2,7 +2,7 @@
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import type { TItem } from "./pdfgeom";
+import { decodeSymbolDigits, type TItem } from "./pdfgeom";
 import { buildRescue, type Rescue } from "./fontfix";
 import { unreadable } from "./symbols";
 
@@ -90,7 +90,7 @@ export async function textItems(pdf: Pdf, n: number) {
     if (!("str" in it) || !it.str) continue;
     const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
     const h = it.height || Math.hypot(it.transform[2], it.transform[3]) || 8;
-    items.push({ str: it.str, x, y, w: it.width || 0, h });
+    items.push({ str: it.str, x, y, w: it.width || 0, h, f: it.fontName });
   }
   // 깨진 글자(대응표 없는 글꼴)는 같은 글꼴의 대응표로 다시 읽는다
   if (items.some((i) => unreadable(i.str))) {
@@ -102,7 +102,7 @@ export async function textItems(pdf: Pdf, n: number) {
         if (!unreadable(fixed)) i.str = fixed;
       }
   }
-  const out = { items, w: vp.width, h: vp.height };
+  const out = { items: decodeSymbolDigits(items), w: vp.width, h: vp.height };
   m.set(n, out);
   return out;
 }

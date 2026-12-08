@@ -78,11 +78,25 @@ function tightCrop(ctx: CanvasRenderingContext2D, a: Box, s: number): HTMLCanvas
   const x0 = Math.max(0, Math.floor(a.x0 * s)), y0 = Math.max(0, Math.floor(a.y0 * s));
   const w = Math.max(1, Math.floor((a.x1 - a.x0) * s)), h = Math.max(1, Math.floor((a.y1 - a.y0) * s));
   const d = ctx.getImageData(x0, y0, w, h).data;
+  const ink = (x: number, y: number) => { const i = (y * w + x) * 4; return d[i] + d[i + 1] + d[i + 2] < 3 * 235; };
+  // 기호표 줄 사이 구분선(가로로 길게 이어진 점선·실선)은 기호가 아니다: 폭 절반 넘게 칠해진 가로줄은 건너뛴다
+  const rule = new Uint8Array(h);
+  for (let y = 0; y < h; y++) {
+    let n = 0, a = -1, b = -1;
+    for (let x = 0; x < w; x++) if (ink(x, y)) { n++; if (a < 0) a = x; b = x; }
+    // 자른 영역 오른쪽 끝(이름 칸 쪽)까지 길게 이어진 줄: 기호 상자는 이름 칸에 닿지 않는다
+    rule[y] = w > 40 && b >= w - 3 && b - a > w * 0.25 && n > (b - a) * 0.25 ? 1 : 0;
+  }
+  // 구분선 바로 옆 흐린 줄(안티앨리어싱)도
+  for (let y = 0; y < h; y++) if (!rule[y] && ((y > 0 && rule[y - 1] === 1) || (y < h - 1 && rule[y + 1] === 1))) {
+    let n = 0;
+    for (let x = 0; x < w; x++) if (ink(x, y)) n++;
+    if (n > w * 0.1) rule[y] = 2;
+  }
   let mx = w, my = h, Mx = -1, My = -1;
   for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      if (d[i] + d[i + 1] + d[i + 2] < 3 * 235) { if (x < mx) mx = x; if (x > Mx) Mx = x; if (y < my) my = y; if (y > My) My = y; }
+    if (!rule[y]) for (let x = 0; x < w; x++) {
+      if (ink(x, y)) { if (x < mx) mx = x; if (x > Mx) Mx = x; if (y < my) my = y; if (y > My) My = y; }
     }
   if (Mx < 0) return null;
   const out = document.createElement("canvas");
@@ -122,6 +136,16 @@ function features(img: ImageData, sx: number, sy: number, sw: number, sh: number
     sx = img.width * IN; sy = img.height * IN; sw = img.width * (1 - 2 * IN); sh = img.height * (1 - 2 * IN);
   }
   const out = new Uint8ClampedArray(W * H * 4);
+  // 바탕 밝기: 칸에 색을 칠한 차트(하늘색·노란색 바탕)도 바탕은 획이 아니다 → 가장 밝은 쪽(상위 10%) 기준으로 진한 것만 획
+  const Ls: number[] = [];
+  for (let y = Math.floor(sy); y < sy + sh; y += Math.max(1, Math.floor(sh / 40)))
+    for (let x = Math.floor(sx); x < sx + sw; x += Math.max(1, Math.floor(sw / 40))) {
+      if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
+      const k = (y * img.width + x) * 4;
+      Ls.push((img.data[k] + img.data[k + 1] + img.data[k + 2]) / 3);
+    }
+  Ls.sort((a, b) => a - b);
+  const bgL = Ls.length ? Ls[Math.floor(Ls.length * 0.9)] : 255;
   for (let j = 0; j < H; j++)
     for (let i = 0; i < W; i++) {
       const x0 = Math.floor(sx + (i * sw) / W), x1 = Math.max(x0 + 1, Math.floor(sx + ((i + 1) * sw) / W));
@@ -137,7 +161,7 @@ function features(img: ImageData, sx: number, sy: number, sw: number, sh: number
         }
       const o = (j * W + i) * 4;
       n = n || 1;
-      out[o] = 255 - minL > 35 ? 255 : 0; // 획이 있나 없나 (진하기 차이는 무시)
+      out[o] = bgL - minL > 35 ? 255 : 0; // 획이 있나 없나 (진하기 차이는 무시)
       out[o + 1] = r / n; out[o + 2] = g / n; out[o + 3] = b / n;
     }
   return out;
@@ -276,7 +300,9 @@ function rowCtx(pdf: Pdf, page: number, bmp: Bitmap, c: Chart, n: number): Promi
     const lum = (px: number, py: number) => { const i = (Math.round(py - OY) * img.width + Math.round(px)) * 4; return img.data[i] + img.data[i + 1] + img.data[i + 2]; };
     const gap = Math.max(2, Math.round(S * 0.9));
     const thinLine = (px: number, py: number) => dark(px, py) && lum(px, py) < Math.min(lum(px - gap, py), lum(px + gap, py)) - 20;
-    const lat = gridLattice(thinLine, c.x0 * S, c.x1 * S, yA, yB);
+    // 코 번호 축이 있으면 칸 너비·경계를 알려 준다 (칸 안 '|' 기호를 격자선으로 착각하지 않게)
+    const ax = stitchAxis((await textItems(pdf, page)).items, c);
+    const lat = gridLattice(thinLine, c.x0 * S, c.x1 * S, yA, yB, ax ? { w: Math.abs(ax.b) * S, edge: (ax.a + ax.b * 0.5) * S } : null);
     // 칸 경계는 실제로 찾은 격자선 위치로 (너비×번호로 계산하면 칸이 많을 때 오차가 쌓인다)
     const B = lat ? boundaries(lat.xs, lat.w) : [];
     return { h, yTop, S, OY, img, dark, lat, B, M: B.length - 1 };
@@ -548,7 +574,16 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
       const dashPen = dashB != null && spanOf(tm.entry) != null && tc.dash !== dashB ? 0.25 : 0;
       const dirPen = dirB != null && da != null && Math.sign(da) !== Math.sign(dirB) ? 0.25 : 0;
       // 허용 오차 없는 비교를 조금 더해 좌우 대칭인 교차뜨기(LC/RC)를 가른다 (위로 지나가는 선은 끊기지 않음)
-      const d = symbolScore(a, b, W, H) + 0.35 * symbolScore(a, b, W, H, 0) + dirPen + dashPen + 0.08 * Math.abs(Math.log(Math.max(0.3, want) / cells)) + (!token && spanOf(tm.entry) != null && spanOf(tm.entry) !== cells ? 0.4 : 0) + (!token && cells > 1 && spanOf(tm.entry) == null && /[a-z]/i.test(tm.entry.sym) ? 0.25 : 0); // 여러 칸인데 글자 기호(L, R…)는 거의 아님 // 칸 수가 다른 교차뜨기는 아님
+      // 두 단에 걸친 세로로 긴 기호(1단 WS·2단 RS를 한 V로 그린 걸러뜨기 등): 칸 하나는 그 위 반 또는 아래 반
+      let shapeD = symbolScore(a, b, W, H) + 0.35 * symbolScore(a, b, W, H, 0), wantD = want;
+      if (cells === 1 && want < 0.7 && want > 0.3) {
+        for (const top of [true, false]) {
+          const ah = features(tpix(tm.canvas), tw * IN, top ? th * IN * 0.5 : th * 0.5, tw * (1 - 2 * IN), th * 0.5 * (1 - IN), W, H);
+          const dh = symbolScore(ah, b, W, H) + 0.35 * symbolScore(ah, b, W, H, 0);
+          if (dh < shapeD) { shapeD = dh; wantD = want * 2; }
+        }
+      }
+      const d = shapeD + dirPen + dashPen + 0.08 * Math.abs(Math.log(Math.max(0.3, wantD) / cells)) + (!token && spanOf(tm.entry) != null && spanOf(tm.entry) !== cells ? 0.4 : 0) + (!token && cells > 1 && spanOf(tm.entry) == null && /[a-z]/i.test(tm.entry.sym) ? 0.25 : 0); // 여러 칸인데 글자 기호(L, R…)는 거의 아님 // 칸 수가 다른 교차뜨기는 아님
       if (!best || d < best.d) best = { e: tm.entry, d, start: cL, cells };
     }
     return best;

@@ -65,7 +65,24 @@ export function legendEntries(items: TItem[], lg: Box): LegendEntry[] {
     e.area.y0 = Math.max(up, e.cy - 16);
     e.area.y1 = Math.min(dn, e.cy + 16);
   });
-  return out.map(({ sym, name, cy, area }) => ({ sym, name, cy, area }));
+  return out.map(({ sym, name, cy, area }) => ({ sym, name: cleanBroken(name), cy, area }));
+}
+
+/**
+ * 글꼴 대응표가 빠져 '�'로 나온 글자 정리: 한글 사이 띄어쓰기는 빈칸으로, 흔한 뜨개 약어의 숫자는 되살린다
+ * (M�L → M1L, K�tog → K2tog, 1/1RC 등). 알 수 없는 숫자는 그대로 둔다.
+ */
+export function cleanBroken(s: string): string {
+  if (!s.includes("\uFFFD")) return s;
+  return s
+    .replace(/\bM\uFFFD(LP|RP|L|R)\b/g, "M1$1")
+    .replace(/Make \uFFFD/g, "Make 1")
+    .replace(/\b([KP])\uFFFDtog\b/g, "$12tog")
+    .replace(/(Knit|Purl) \uFFFD Stitches/g, "$1 2 Stitches")
+    .replace(/\uFFFD코(\s|\uFFFD)?(왼코|오른코)/g, "2코 $2")
+    .replace(/\uFFFD\/\uFFFD\s*(RC|LC|RPC|LPC)/g, "1/1$1")
+    .replace(/\(Slip \uFFFD\)/g, "(Slip 1)")
+    .replace(/(?<=[가-힣)\]])\uFFFD(?=[가-힣(\[A-Za-z])|(?<=[가-힣A-Za-z])\uFFFD(?=[가-힣])/g, " ");
 }
 
 /** 차트 칸의 글자 → 기호표 항목 (기호 글자 일치 > 기호 낱말 일치 > 이름에 포함) */
@@ -92,7 +109,11 @@ export function textAt(items: TItem[], x: number, y: number, pad = 1.5): TItem |
  * 격자선 찾기: 여러 단에 걸쳐 거의 끊기지 않는 세로 진한 열 → 칸 너비(최빈 간격)와 위치(최빈 나머지).
  * 겉뜨기 '|'처럼 칸 가운데의 세로 획은 위치가 반 칸 어긋나 소수라 걸러진다.
  */
-export function gridLattice(dark: (x: number, y: number) => boolean, xA: number, xB: number, yA: number, yB: number): { w: number; off: number; xs: number[] } | null {
+/**
+ * expect: 코 번호 축에서 아는 칸 너비·경계 위치(px). 칸 안 세로 기호(겉뜨기 '|')까지 격자선으로 잡혀
+ * 칸이 반 폭으로 나뉘면, 이 너비로 되돌리고 경계 위치에 맞는 선만 남긴다.
+ */
+export function gridLattice(dark: (x: number, y: number) => boolean, xA: number, xB: number, yA: number, yB: number, expect: { w: number; edge: number } | null = null): { w: number; off: number; xs: number[] } | null {
   const cols: number[] = [];
   const H = Math.max(1, yB - yA);
   for (let x = Math.floor(xA); x <= xB; x++) {
@@ -116,9 +137,15 @@ export function gridLattice(dark: (x: number, y: number) => boolean, xA: number,
   }
   const top = [...bucket.values()].sort((a, b) => b.length - a.length)[0];
   if (!top || top.length < 2) return null;
-  const w = top.reduce((s, d) => s + d, 0) / top.length;
+  let w = top.reduce((s, d) => s + d, 0) / top.length;
+  let fixedOff: number | null = null;
+  if (expect && expect.w > 4) {
+    const k = Math.round(expect.w / w);
+    if (k >= 2 && k <= 3 && Math.abs(expect.w / w - k) < 0.15) { w = expect.w; fixedOff = ((expect.edge % w) + w) % w; }
+  }
   const offs = xs.map((x) => ((x % w) + w) % w);
-  let bestOff = offs[0], bestN = 0;
+  let bestOff = fixedOff ?? offs[0], bestN = 0;
+  if (fixedOff != null) bestN = Infinity;
   for (const o of offs) {
     const n = offs.filter((v) => Math.min(Math.abs(v - o), w - Math.abs(v - o)) < Math.max(1, w * 0.12)).length;
     if (n > bestN) { bestN = n; bestOff = o; }
@@ -201,10 +228,25 @@ export type RowStitch = { name: string; sym: string; cells: number; yarn?: boole
 export function rowText(st: RowStitch[], ws: boolean): string {
   const label = (x: RowStitch) => {
     if (x.yarn) return "\u0001" + x.name; // 배색: 색 기호로 묶는다
-    const nm = x.name.replace(/\s+/g, " ").trim();
+    let nm = x.name.replace(/\s+/g, " ").trim();
     if (/^겉뜨기$/.test(nm) || (!nm && /^[|ㅣ]$/.test(x.sym))) return ws ? "안" : "겉";
     if (/^안뜨기$/.test(nm) || /^(?:—|-|ㅡ)$/.test(x.sym)) return ws ? "겉" : "안";
     if (!nm) return x.sym || "?";
+    // 기호표 긴 설명("K [Knit] : 겉면에서 겉뜨기, 안면에서 안뜨기")도 짧은 말로
+    if (/^K\s*\[Knit\]|^Knit\b|^K\s*:/i.test(nm)) return ws ? "안" : "겉";
+    if (/^P\s*\[Purl\]|^Purl\b|^P\s*:/i.test(nm)) return ws ? "겉" : "안";
+    // 면마다 뜨는 법이 다른 기호: 이 단 면 쪽 설명만
+    const sm = sideMeaning(nm, ws ? "WS" : "RS");
+    if (sm) {
+      if (/걸러\s*뜨기|slip/i.test(sm)) return /뒤에/.test(sm) ? "sl1 wyib" : /앞에/.test(sm) ? "sl1 wyif" : "sl1";
+      if (/안뜨기|purl/i.test(sm)) return "안";
+      if (/겉뜨기|knit/i.test(sm)) return "겉";
+      nm = sm;
+    }
+    const lead = nm.match(/^([A-Za-z0-9/]{1,8})\s*(?:\[|:)/)?.[1];
+    if (lead && !/^(RS|WS)$/.test(lead)) return lead === "Sl" ? "sl1" : lead;
+    const ko: [RegExp, string][] = [[/^Turn\b/i, "턴"], [/^Bobble\b/i, "버블"], [/Lateral Braid|가로선/i, "가로선 스티치"], [/Backward Loop|감아코/i, "감아코"], [/^Double Stitch\b/i, "DS"]];
+    for (const [re, w] of ko) if (re.test(nm)) return w;
     // "오른코 위 2코 교차뜨기 - 2/2 LC" → "2/2 LC", "[K2tog] 왼코…" → 기호 약어
     const ab = nm.match(/[-–]\s*(\d\/\d\s*[A-Z]+)\s*$/) || nm.match(/\b(\d\/\d\s*[A-Z]{2,4})\b/);
     if (ab) return ab[1];
@@ -274,4 +316,23 @@ export function stitchEdgeX(st: RowStitch[], count: number, fromLeft: boolean): 
   }
   const last = [...st].reverse().find((x) => x.x0 != null);
   return last ? (fromLeft ? last.x1! : last.x0!) : null;
+}
+
+/**
+ * 면에 따라 뜨는 법이 다른 기호 설명에서 이 단 쪽 설명만 고른다.
+ * 예: "1단(WS) = 안면에서 안뜨기 (Purl), 2단(RS) = 겉면에서 … 걸러뜨기" · "(RS) 겉뜨기 / (WS) 안뜨기"
+ * 두 면이 다 나오지 않으면 null
+ */
+export function sideMeaning(name: string, side: "RS" | "WS"): string | null {
+  const re = /(?:\d+\s*단\s*)?[([]?\s*\b(RS|WS)\b\s*[)\]]?\s*(?:[=:：]\s*)?/g;
+  const ms = [...name.matchAll(re)];
+  if (!ms.some((m) => m[1] === "RS") || !ms.some((m) => m[1] === "WS")) return null;
+  for (let k = 0; k < ms.length; k++) {
+    if (ms[k][1] !== side) continue;
+    const from = ms[k].index! + ms[k][0].length;
+    const to = k + 1 < ms.length ? ms[k + 1].index! : name.length;
+    const seg = name.slice(from, to).replace(/^[\s,/;·|]+|[\s,/;·|]+$/g, "");
+    if (seg) return seg;
+  }
+  return null;
 }

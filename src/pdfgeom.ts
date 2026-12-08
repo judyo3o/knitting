@@ -2,7 +2,7 @@
  * PDF 텍스트 레이어 기반 순수 계산 (pdf.js 없이 테스트할 수 있게 분리)
  * 좌표는 모두 scale 1 viewport 기준 pt, 원점 왼쪽 위, y 아래로 증가.
  */
-export type TItem = { str: string; x: number; y: number; w: number; h: number };
+export type TItem = { str: string; x: number; y: number; w: number; h: number; f?: string }; // f: 글꼴 이름 (있으면)
 
 /* ---------------- §3-3 서술 페이지 자동 선택 ---------------- */
 
@@ -76,8 +76,11 @@ function fit(pts: Pt[]) {
 }
 
 export function findCharts(items: TItem[], pageW: number): Chart[] {
-  const nums: Pt[] = items
-    .filter((i) => /^\s*\d{1,3}\s*$/.test(i.str))
+  const numItems = items.filter((i) => /^\s*\d{1,3}\s*$/.test(i.str));
+  // 가로로 늘어선 코 번호 줄(같은 높이에 숫자 6개 이상)은 단 번호 축이 아니다 — 축 열에 붙어 한 열로 묶이지 않게 뺀다
+  const sameY = (i: TItem) => numItems.filter((j) => Math.abs(j.y - i.y) < 0.6).length;
+  const nums: Pt[] = numItems
+    .filter((i) => sameY(i) < 6)
     .map((i) => ({ x: i.x + i.w / 2, y: i.y - i.h * 0.35, n: parseInt(i.str, 10), w: i.w }))
     .sort((p, q) => p.x - q.x);
   // x 간격 ≤ 6pt면 같은 열
@@ -91,7 +94,10 @@ export function findCharts(items: TItem[], pageW: number): Chart[] {
   const fits: ColFit[] = [];
   for (const col of cols) {
     // 한 열 안에 서로 다른 차트(위·아래)가 있을 수 있어 y 순서로 큰 간격에서 끊는다
-    for (const seg of splitByGap(col)) {
+    const segs = splitByGap(col);
+    // 한 조각으로 안 맞으면 조금 띄운 곳(차트 위 겹단처럼 따로 번호 매긴 부분)에서 더 잘게 끊어 본다
+    const fine = segs.flatMap((sg) => (fitsLine(sg) ? [sg] : splitByGap(sg, 1.6)));
+    for (const seg of fine) {
       if (seg.length < 8) continue;
       let f = fit(seg);
       if (!(f.b < 0)) continue;
@@ -138,14 +144,24 @@ export function findCharts(items: TItem[], pageW: number): Chart[] {
 
 const mid = (f: { pts: Pt[] }) => f.pts[Math.floor(f.pts.length / 2)].n;
 
-function splitByGap(col: Pt[]): Pt[][] {
+function fitsLine(seg: Pt[]): boolean {
+  if (seg.length < 8) return false;
+  let f = fit(seg);
+  if (!(f.b < 0)) return false;
+  const kept = seg.filter((p) => Math.abs(p.y - (f.a + f.b * p.n)) <= 0.6 * Math.abs(f.b));
+  if (kept.length < 8) return false;
+  f = fit(kept);
+  return f.b < 0 && Math.abs(f.r) >= 0.995;
+}
+
+function splitByGap(col: Pt[], k = 0): Pt[][] {
   const s = [...col].sort((p, q) => p.y - q.y);
   if (s.length < 3) return [s];
   const gaps = s.slice(1).map((p, i) => p.y - s[i].y).sort((a, b) => a - b);
   const med = gaps[Math.floor(gaps.length / 2)] || 1;
   const out: Pt[][] = [[s[0]]];
   for (let i = 1; i < s.length; i++) {
-    if (s[i].y - s[i - 1].y > Math.max(med * 4, 20)) out.push([]);
+    if (s[i].y - s[i - 1].y > (k ? med * k : Math.max(med * 4, 20))) out.push([]);
     out[out.length - 1].push(s[i]);
   }
   return out;
@@ -410,4 +426,94 @@ export function partTitleScore(part: string, title: string): number {
   let sc = 0;
   for (const [a, b] of keys) { const pa = a.test(P), tb = b.test(T); if (pa && tb) sc += 2; else if (!pa && tb) sc -= 1; }
   return sc;
+}
+
+/* ---------------- 숫자 글꼴이 깨진 차트: 기호로 나온 단 번호를 숫자로 되돌리기 ---------------- */
+const SYM = /^[^\p{L}\p{N}\s]{1,3}$/u;
+/**
+ * 어떤 도안은 숫자 글꼴의 문자 대응표가 엉뚱해서 단 번호 "62"가 "'!"처럼 기호로 나온다.
+ * 세로로 같은 간격으로 늘어선 기호 열(차트 단 번호 축)을 찾아, 위→아래로 1씩 줄어드는(또는 늘어나는) 수열이 되게
+ * 기호 → 숫자 대응을 풀고, 그 페이지에서 같은 기호로만 된 항목을 숫자로 바꾼다. 못 풀면 그대로.
+ */
+export function decodeSymbolDigits(items: TItem[]): TItem[] {
+  if (items.filter((i) => /^\s*\d{1,3}\s*$/.test(i.str)).length >= 20) return items; // 숫자가 멀쩡하면 손대지 않음
+  // 글꼴마다 대응이 다를 수 있다 (한 페이지의 두 차트가 다른 글꼴) → 글꼴별로 푼다
+  let out = items;
+  for (const f of new Set(items.map((i) => i.f ?? ""))) out = decodeFont(out, (i) => (i.f ?? "") === f);
+  return out;
+}
+function decodeFont(items: TItem[], inFont: (i: TItem) => boolean): TItem[] {
+  const cand = items.filter((i) => inFont(i) && SYM.test(i.str.trim())).map((i) => ({ i, s: i.str.trim(), x: i.x + i.w / 2 })).sort((a, b) => a.x - b.x);
+  // 세로 축 열: 가운데 x가 ±3pt 안에 많이 모인 곳 (위쪽 코 번호 줄처럼 가로로 늘어선 건 빠지게, 같은 높이엔 하나만)
+  const cols: (typeof cand)[] = [];
+  const used = new Set<(typeof cand)[number]>();
+  const near = (p: (typeof cand)[number]) => cand.filter((q) => !used.has(q) && Math.abs(q.x - p.x) <= 3);
+  for (;;) {
+    let best: typeof cand = [];
+    for (const p of cand) if (!used.has(p)) { const n = near(p); if (n.length > best.length) best = n; }
+    if (best.length < 11) break;
+    best.forEach((q) => used.add(q));
+    const byY = new Map<number, (typeof cand)[number]>();
+    for (const q of best) { const key = Math.round(q.i.y * 2); if (!byY.has(key)) byY.set(key, q); }
+    cols.push([...byY.values()]);
+  }
+  for (const col0 of cols) {
+    // 한 열에 차트가 여럿(위·아래)일 수 있어 큰 간격에서 끊고, 가장 긴 조각부터
+    const segs = splitSym([...col0].sort((p, q) => p.i.y - q.i.y)).sort((p, q) => q.length - p.length);
+    for (const s of segs) {
+      if (s.length < 11) continue;
+      const gaps = s.slice(1).map((p, k) => p.i.y - s[k].i.y);
+      const med = [...gaps].sort((x, y) => x - y)[Math.floor(gaps.length / 2)];
+      if (!(med > 0)) continue;
+      // 단 위치: 번호가 빠진 단이 있으면 간격이 2·3배 → 정수 단으로, 차트 사이를 띄운 것이면 그냥 다음 단으로 (둘 다 해 본다)
+      const byGap = [0];
+      let bad = false;
+      for (const g of gaps) {
+        const st = Math.round(g / med);
+        if (st < 1 || Math.abs(g - st * med) > med * 0.25) bad = true;
+        byGap.push(byGap[byGap.length - 1] + st);
+      }
+      const tries = [s.map((_, j) => j), ...(bad ? [] : [byGap])];
+      for (const pos of tries) {
+      const labs = s.map((p) => p.s);
+      const k = labs.findIndex((l, j) => j + 1 < labs.length && pos[j + 1] - pos[j] === 1 && (l.length !== labs[j + 1].length || l.slice(0, -1) !== labs[j + 1].slice(0, -1)));
+      if (k < 0) continue;
+      for (const dir of [-1, 1]) {
+        // 위→아래로 dir씩 바뀐다: 앞자리가 바뀌는 곳에서 끝자리가 (아래로 줄면) 0→9, (늘면) 9→0
+        const map = new Map<string, number>();
+        let ok = true;
+        for (let j = 0; j < labs.length && ok; j++) {
+          const d = dir < 0 ? (((pos[k] - pos[j]) % 10) + 10) % 10 : (((9 + pos[j] - pos[k]) % 10) + 10) % 10;
+          const ch = labs[j].slice(-1);
+          if (map.has(ch) && map.get(ch) !== d) ok = false;
+          map.set(ch, d);
+        }
+        if (!ok || map.size < 8 || new Set(map.values()).size !== map.size) continue;
+        const val = (l: string) => ([...l].every((c) => map.has(c)) ? Number([...l].map((c) => map.get(c)).join("")) : NaN);
+        const nums = labs.map(val);
+        if (!nums.every((n, j) => j === 0 || n === nums[0] + dir * pos[j])) continue;
+        const h0 = s[0].i.h;
+        return items.map((it) => {
+          const t = it.str.trim();
+          // 같은 글자 크기의 기호 항목만 (본문의 괄호·따옴표는 그대로)
+          if (!inFont(it) || !SYM.test(t) || ![...t].every((c) => map.has(c)) || Math.abs(it.h - h0) > h0 * 0.2) return it;
+          return { ...it, str: String(val(t)) };
+        });
+      }
+      }
+    }
+  }
+  return items;
+}
+
+function splitSym<T extends { i: TItem }>(s: T[]): T[][] {
+  if (s.length < 3) return [s];
+  const gaps = s.slice(1).map((p, k) => p.i.y - s[k].i.y).sort((a, b) => a - b);
+  const med = gaps[Math.floor(gaps.length / 2)] || 1;
+  const out: T[][] = [[s[0]]];
+  for (let k = 1; k < s.length; k++) {
+    if (s[k].i.y - s[k - 1].i.y > med * 1.6) out.push([]); // 차트 사이를 띄운 곳에서 끊는다
+    out[out.length - 1].push(s[k]);
+  }
+  return out;
 }

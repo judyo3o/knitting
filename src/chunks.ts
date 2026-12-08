@@ -138,7 +138,13 @@ export function splitNarrative(text: string, total: number | null = null): { not
     return [l];
   });
   const stitch = lines.filter(isStitchLine);
-  if (!stitch.length) return { notes: [], chunks: chunksOf(text, total) };
+  if (!stitch.length) {
+    // 코 지시가 거의 없는 설명 문장("차트를 참고해 경사뜨기 진행: …")은 묶음으로 쪼개지 않고 안내로
+    const parts = splitTop(text || "");
+    const prose = parts.length > 0 && parts.filter(known).length / parts.length < 0.3 && ((text || "").match(/[가-힣]/g) || []).length >= 12;
+    if (prose) return { notes: lines, chunks: [] };
+    return { notes: [], chunks: chunksOf(text, total) };
+  }
   return {
     notes: lines.filter((l) => !stitch.includes(l)),
     chunks: chunksOf(stitch.map((l) => l.replace(/\s\/\s/g, ", 마커, ")).join(", "), total),
