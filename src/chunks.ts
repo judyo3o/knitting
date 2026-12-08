@@ -137,6 +137,12 @@ export function splitNarrative(text: string, total: number | null = null): { not
     }
     return [l];
   });
+  // 링크(참고 영상 등)가 든 줄은 늘 안내
+  const linkLines = lines.filter((l) => /https?:\/\//.test(l));
+  if (linkLines.length) {
+    const rest = splitNarrative(lines.filter((l) => !linkLines.includes(l)).join("\n"), total);
+    return { notes: [...rest.notes, ...linkLines], chunks: rest.chunks };
+  }
   const stitch = lines.filter(isStitchLine);
   if (!stitch.length) {
     // 코 지시가 거의 없는 설명 문장("차트를 참고해 경사뜨기 진행: …")은 묶음으로 쪼개지 않고 안내로

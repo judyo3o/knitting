@@ -1048,7 +1048,7 @@ function narrative(p: Pattern, r: Row) {
     const body = h("div", { style: "display:flex;flex-direction:column;gap:6px" });
     const plain = () => {
       body.innerHTML = "";
-      for (const n of nar.notes) body.append(h("p", { class: "instr note", text: n }));
+      for (const n of nar.notes) body.append(linked("p", "instr note", n));
       if (nar.chunks.length) body.append(chunkBox(p, r, nar.chunks));
       else if (!nar.notes.length) body.append(h("p", { class: "instr", text: "(서술 없음)" }));
     };
@@ -1059,7 +1059,7 @@ function narrative(p: Pattern, r: Row) {
       if (!gd) return plain();
       const ws = sideOf(p, r) === "WS" && !p.secs[r.s]?.round;
       body.innerHTML = "";
-      for (const n of nar.notes) body.append(h("p", { class: "instr note", text: n }));
+      for (const n of nar.notes) body.append(linked("p", "instr note", n));
       if (nar.chunks.length) body.append(h("p", { class: "gen", text: "도안 원문: " + nar.chunks.join(", ").slice(0, 90) }));
       body.append(
         chunkBox(p, r, chunksOf(rowText(gd.g.st, ws))),
@@ -1076,7 +1076,10 @@ function narrative(p: Pattern, r: Row) {
   }
   // 서술 없이 '차트를 따라 진행'뿐인 단: 기기에서 차트를 읽어 그 단의 서술을 만들어 보여 준다
   if (wantsChartText(p, r)) {
-    if (r.t) wrap.append(h("p", { class: "gen", text: "도안 원문: " + (r.span ? spanParts(r.t, r.span).each : r.t.split("\n")[0]).slice(0, 80) }));
+    // 설명 문장(경사뜨기 방법·참고 영상 등)은 다 보여 주고, 코 지시만 차트에서 읽는다
+    const nts = splitNarrative(rowNarrative(r), stitchesOnNeedle(p, r)).notes;
+    if (nts.length) for (const n of nts) wrap.append(linked("p", "instr note", n));
+    else if (r.t) wrap.append(h("p", { class: "gen", text: "도안 원문: " + (r.span ? spanParts(r.t, r.span).each : r.t.split("\n")[0]).slice(0, 80) }));
     const slot = h("div", { class: "gen", text: "차트에서 이 단을 읽는 중…" });
     wrap.append(slot);
     chartRowText(p, r).then((txt) => {
@@ -1094,7 +1097,7 @@ function narrative(p: Pattern, r: Row) {
   }
   // 안내 문장은 위에 따로, 코 지시만 묶음으로
   const nar0 = splitNarrative(rowNarrative(r), stitchesOnNeedle(p, r)), nar = { ...nar0, chunks: labelParts(nar0.chunks, r.t) };
-  for (const n of nar.notes) wrap.append(h("p", { class: "instr note", text: n }));
+  for (const n of nar.notes) wrap.append(linked("p", "instr note", n));
   if (!nar.chunks.length) {
     if (!nar.notes.length) wrap.append(h("p", { class: "instr", text: "(서술 없음)" }));
     return wrap;
@@ -1447,6 +1450,19 @@ function tools(p: Pattern, s: string) {
   return h("div", { class: "tools" }, form, p.example ? null : gauge, wake);
 }
 
+/** 글 속 주소(참고 영상 등)를 누를 수 있는 링크로 */
+function linked(tag: "p" | "li", cls: string, text: string): HTMLElement {
+  const el = h(tag, cls ? { class: cls } : {});
+  let last = 0;
+  for (const m of text.matchAll(/https?:\/\/[^\s)\]>,]+/g)) {
+    if (m.index! > last) el.append(text.slice(last, m.index));
+    el.append(h("a", { href: m[0], target: "_blank", rel: "noopener noreferrer", text: m[0].replace(/^https?:\/\//, "") }));
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) el.append(text.slice(last));
+  return el;
+}
+
 /** 도안 정보 (사이즈별 치수·실·바늘·게이지…) — 단 목록과 따로, 직접 고칠 수 있게 */
 function infoCard(p: Pattern) {
   const lines = (p.info || "").split("\n").filter((l) => l.trim());
@@ -1463,7 +1479,7 @@ function infoCard(p: Pattern) {
   const first = lines[0] ? " · " + (lines[0].length > 18 ? lines[0].slice(0, 18) + "…" : lines[0]) : "";
   return h("details", { class: "sheet info" },
     h("summary", { text: `도안 정보${first || " (없음)"}` }),
-    lines.length ? h("ul", { class: "info-list" }, ...lines.map((l) => h("li", { text: l }))) : h("p", { class: "notes", style: "padding:0 16px 8px", text: "사이즈 치수·실·바늘 같은 정보가 아직 없어요." }),
+    lines.length ? h("ul", { class: "info-list" }, ...lines.map((l) => linked("li", "", l))) : h("p", { class: "notes", style: "padding:0 16px 8px", text: "사이즈 치수·실·바늘 같은 정보가 아직 없어요." }),
     p.photo ? h("img", { class: "info-photo zoomable", src: p.photo, alt: `${p.name} 완성 사진`, title: "사진 크게 보기", on: { click: () => showPhoto(p) } }) : null,
     h("div", { class: "actions", style: "padding:0 16px 8px" }, h("button", { class: "btn ghost", type: "button", text: lines.length ? "정보 수정" : "정보 적기", on: { click: edit } }),
       p.example ? null : h("button", { class: "btn ghost", type: "button", text: p.photo ? "사진 바꾸기" : "완성 사진 넣기", on: { click: () => pickPhoto(p, render) } }),
