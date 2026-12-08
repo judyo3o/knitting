@@ -212,7 +212,7 @@ function showHome() {
           estLine(x))), delBtn(x)));
     }
   }
-  root.append(h("p", { class: "home-foot", text: syncText() }),
+  root.append(h("p", { class: "home-foot sync-line", text: syncText() }),
     h("div", { class: "home-add" }, h("button", { class: "btn add", type: "button", text: "+ 도안 올리기", on: { click: () => { view.home = false; openUpload({ onDone: render }); } } })));
   setTimeout(() => fillPhotos(pats), 300);
 }
@@ -1568,13 +1568,13 @@ function backupCard(p: Pattern) {
     h("div", { class: "home-sec", text: "저장 · 백업" }),
     h("section", { class: "backup" },
       h("div", { class: "bk-top" },
-        h("div", { class: "bk-txt" }, h("b", { text: state.lastSaved ? `마지막 저장 ${fmtSmart(state.lastSaved)}` : "이 기기에 바로 저장돼요" }), h("span", { text: syncText() })),
+        h("div", { class: "bk-txt" }, h("b", { text: state.lastSaved ? `마지막 저장 ${fmtSmart(state.lastSaved)}` : "이 기기에 바로 저장돼요" }), h("span", { class: "sync-line", text: syncText() })),
         h("button", { class: "btn lav", type: "button", text: "지금 저장", on: { click: async () => { await saveNow(); render(); toast("저장했어요."); } } })),
       h("div", { class: "bk-grid" },
         h("button", { class: "btn ghost", type: "button", text: "진행 내보내기", on: { click: () => download(`knitting-progress-${new Date().toISOString().slice(0, 10)}.json`, exportJson()) } }),
         h("button", { class: "btn ghost", type: "button", text: "가져오기", on: { click: importFile } }),
         h("button", { class: "btn ghost", type: "button", text: "백업에서 복원", on: { click: restoreDialog } }),
-        inArtifact ? h("button", { class: "btn ghost", type: "button", text: "계정과 지금 동기화", on: { click: async () => { const c = await syncRemote(); render(); toast(syncInfo.state !== "ok" || remoteFailed.size ? syncText() : syncInfo.uploaded ? `이 기기에만 있던 도안 ${syncInfo.uploaded}개를 계정에 올렸어요.` : c ? "다른 기기의 기록을 받았어요." : "이미 최신이에요.", 6000); } } }) : null)),
+        inArtifact ? h("button", { class: "btn ghost", type: "button", text: "계정과 지금 동기화", on: { click: async () => { const c = await syncRemote(); render(); document.querySelectorAll(".sync-line").forEach((e) => (e.textContent = syncText())); toast(syncInfo.state !== "ok" || remoteFailed.size ? syncText() : syncInfo.uploaded ? `이 기기에만 있던 도안 ${syncInfo.uploaded}개를 계정에 올렸어요.` : c ? "다른 기기의 기록을 받았어요." : "이미 최신이에요.", 6000); } } }) : null)),
     h("div", { class: "danger" },
       h("button", { class: "link", type: "button", text: "페이지 더 읽어서 붙이기", on: { click: () => openUpload({ appendTo: p.id, onDone: render }) } }),
       p.src === "pdf" ? h("button", { class: "link", type: "button", text: "이 기기에 PDF 다시 연결", on: { click: () => openUpload({ appendTo: p.id, relink: true, onDone: render }) } }) : null,
@@ -1811,7 +1811,10 @@ document.addEventListener("visibilitychange", () => { if (wantWake && document.v
   // 아티팩트: 다른 기기에서 뜬 기록까지 불러온다
   // 다른 기기에서 바뀐 진행 기록을 받고, 이 기기에만 있는 원본 파일은 올린다
   // (모바일 앱처럼 Claude 연결이 조금 늦게 생기면 기다렸다가)
-  const doSync = () => syncRemote().then((changed) => { if (changed || view.home) render(); else renderMeta(active()); }).catch(() => {});
+  const doSync = () => syncRemote().then((changed) => {
+    if ((changed || view.home) && !document.querySelector(".dlg, .editor, #uploadView")) render();
+    else { renderMeta(active()); document.querySelectorAll(".sync-line").forEach((e) => (e.textContent = syncText())); } // 계정 도안 개수 줄은 바로 고치기
+  }).catch(() => {});
   setOnRemoteChange(() => { if (!document.querySelector(".dlg, .editor, #uploadView")) render(); });
   whenArtifact().then(async (ok) => {
     if (!ok) return;

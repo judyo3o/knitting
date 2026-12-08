@@ -116,7 +116,7 @@ async function uploadRemote(id: string): Promise<string | null> {
     remoteFailed.delete(id);
     return null;
   } catch (e: any) {
-    const why = e?.code === "quota_exceeded" ? "저장 공간이 가득 차서" : `올리기 실패${e?.code ? ` (${e.code})` : e?.message ? ` (${String(e.message).slice(0, 60)})` : ""}`;
+    const why = e?.code === "quota_exceeded" ? "저장 공간이 가득 차서" : `올리기 실패${e?.code || e?.message ? ` (${[e?.code, e?.message && String(e.message).slice(0, 80)].filter(Boolean).join(": ")})` : ""}`;
     console.warn("도안 올리기 실패", cur.name, e);
     remoteFailed.set(id, why);
     if (!remoteFail) toast(e?.code === "quota_exceeded" ? "저장 공간이 가득 찼어요. 안 쓰는 도안을 지워주세요." : "이 브라우저에만 저장했어요. 다음에 다시 올릴게요.", 3600);

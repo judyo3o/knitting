@@ -1124,9 +1124,13 @@ it("큰 도안은 단 목록을 줄여 올리고 받을 때 그대로 푼다", a
   p.rows = Array.from({ length: 3000 }, (_, i) => ({ s: "몸통", n: i + 1, t: "겉2, 안2, 2/2 LC, 안2, 겉2를 끝까지 반복 — 설명 문장도 조금 붙어 있음 " + i, st: null, side: null, pg: 3, ch: 3, span: null }));
   const body = await packForRemote(p);
   expect(body).not.toBeNull();
+  // 한글이 많으면 글자 수가 한도 아래여도 바이트로는 넘는다 → 줄여 올려야 한다
+  const ko = newPattern({ id: "ko", name: "ko" });
+  ko.info = "가".repeat(100_000);
+  expect(typeof (await packForRemote(ko)).allZ).toBe("string");
   expect(body.rows).toEqual([]);
   expect(typeof body.rowsZ).toBe("string");
-  expect(JSON.stringify(body).length).toBeLessThan(240_000);
+  expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThan(240_000);
   const back = await unpackRemote(body);
   expect(back.rows).toEqual(p.rows);
   expect(back.rowsZ).toBeUndefined();
