@@ -14,7 +14,7 @@ import { blobB64, canvasBlob, coverPhoto, renderRegion, textItems } from "./pdf"
 import type { Guide } from "./symbolid";
 import { chartFor, chartsForSize, chartTitle, chartTitleCount, findCharts, findLegend, LEGEND_RE, partTitleScore, rowH, rowY, sizeRange, stitchAxis, type Chart } from "./pdfgeom";
 import { explainCheck, explainDraft, explainHead } from "./prompts";
-import { active, commit, exportJson, importJson, load, pdfOf, pushAllFiles, reloadAi, removePattern, saveNow, setActive, setOnRemoteChange, startAutosave, state, syncInfo, syncRemote } from "./store";
+import { active, commit, exportJson, importJson, load, pdfOf, pushAllFiles, reloadAi, remoteTooBig, removePattern, saveNow, setActive, setOnRemoteChange, startAutosave, state, syncInfo, syncRemote } from "./store";
 import { openSettings, manualHandler, openViewer } from "./dialogs";
 import { openUpload } from "./upload";
 import { openEditor, type DrawSize } from "./drawui";
@@ -1516,7 +1516,7 @@ function renderSub(p: Pattern, s: string, r: Row) {
 /** 계정 동기화 상태 한 줄 */
 function syncText() {
   if (!inArtifact) return "진행은 이 기기에만 저장돼요 · 10분마다 백업";
-  if (syncInfo.state === "ok") return `같은 Claude 계정의 다른 기기와 동기화돼요 · 계정에 도안 ${syncInfo.count}개 · ${fmtTime(syncInfo.at)} 확인`;
+  if (syncInfo.state === "ok") return `같은 Claude 계정의 다른 기기와 동기화돼요 · 계정에 도안 ${syncInfo.count}개 · ${fmtTime(syncInfo.at)} 확인` + (remoteTooBig.size ? ` · 너무 커서 이 기기에만: ${[...remoteTooBig].join(", ")}` : "");
   if (syncInfo.state === "fail") return `계정 동기화 안 됨: ${syncInfo.detail}`;
   return "계정 저장소에 연결하는 중…";
 }

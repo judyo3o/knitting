@@ -1116,3 +1116,21 @@ it("안내 줄 + '[…] N번 반복' 한 줄이면 안내는 위에, 반복은 �
   expect(r.chunks[0]).toBe("▸ 1/4회");
   expect(r.chunks.length).toBe(52);
 });
+
+it("큰 도안은 단 목록을 줄여 올리고 받을 때 그대로 푼다", async () => {
+  const { packForRemote, unpackRemote } = await import("../src/remotepack");
+  const { newPattern } = await import("../src/model");
+  const p = newPattern({ id: "big", name: "big" });
+  p.rows = Array.from({ length: 3000 }, (_, i) => ({ s: "몸통", n: i + 1, t: "겉2, 안2, 2/2 LC, 안2, 겉2를 끝까지 반복 — 설명 문장도 조금 붙어 있음 " + i, st: null, side: null, pg: 3, ch: 3, span: null }));
+  const body = await packForRemote(p);
+  expect(body).not.toBeNull();
+  expect(body.rows).toEqual([]);
+  expect(typeof body.rowsZ).toBe("string");
+  expect(JSON.stringify(body).length).toBeLessThan(240_000);
+  const back = await unpackRemote(body);
+  expect(back.rows).toEqual(p.rows);
+  expect(back.rowsZ).toBeUndefined();
+  // 작은 도안은 그대로
+  const small = newPattern({ id: "s", name: "s" });
+  expect((await packForRemote(small)).rowsZ).toBeUndefined();
+});

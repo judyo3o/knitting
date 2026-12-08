@@ -1,5 +1,7 @@
 /** 앱 상태 · 즉시 기기 저장 · 10분 간격 스냅샷 */
 import { AUTOSAVE_MS } from "./config";
+import { packForRemote, unpackRemote } from "./remotepack";
+export { packForRemote, unpackRemote };
 import * as db from "./db";
 import { applyDrawing, expand, mergeSections, newPattern, normalize, reconcile } from "./model";
 import { openPdf, type Pdf } from "./pdf";
@@ -64,9 +66,15 @@ export function active(): Pattern {
 }
 
 /* ---------- 아티팩트: 진행 기록을 사람마다 서버(db)에 (다른 기기에서도) ---------- */
-const MAX_DOC = 240_000; // 문서 하나 256KiB 한도보다 조금 작게
 const remoteTimers = new Map<string, number>();
 let remoteFail = false;
+/** 계정에 못 올린 도안 (이름) — 동기화 줄에 알린다 */
+export const remoteTooBig = new Set<string>();
+
+/** 사진을 이 기기에만 둔 도안을 받았으면 이 기기 사진을 지키기 */
+function keepLocalPhoto(rp: Pattern, lp: Pattern | undefined) {
+  if (lp && lp.photo && (rp as any).photoLocal && !rp.photo) rp.photo = lp.photo;
+}
 function queueRemote(p: Pattern) {
   if (!inArtifact) return;
   clearTimeout(remoteTimers.get(p.id));
@@ -78,9 +86,11 @@ function queueRemote(p: Pattern) {
     let cur = state.patterns[p.id] || p;
     try {
       const snap = await col.doc(p.id).get();
-      const v = snap?.exists ? snap.data() : null;
+      const v = snap?.exists ? await unpackRemote(snap.data()) : null;
       if (v && Array.isArray(v.rows)) {
-        const r = reconcile(cur, normalize({ ...JSON.parse(JSON.stringify(v)), id: p.id }));
+        const rp0 = normalize({ ...v, id: p.id });
+        keepLocalPhoto(rp0, cur);
+        const r = reconcile(cur, rp0);
         if (r.pattern !== cur) {
           state.patterns[p.id] = cur = r.pattern;
           db.savePattern(cur).catch(() => {});
@@ -90,12 +100,14 @@ function queueRemote(p: Pattern) {
         if (!r.push) return;
       }
     } catch {}
-    const body = JSON.parse(JSON.stringify(cur));
-    if (JSON.stringify(body).length > MAX_DOC) {
-      if (!remoteFail) toast("도안이 커서 이 브라우저에만 저장했어요.", 3600);
+    const body = await packForRemote(cur);
+    if (!body) {
+      remoteTooBig.add(cur.name);
+      if (!remoteFail) toast(`'${cur.name}' 도안이 너무 커서 이 브라우저에만 저장했어요.`, 4000);
       remoteFail = true;
       return;
     }
+    remoteTooBig.delete(cur.name);
     try {
       await col.doc(p.id).set(body);
     } catch (e: any) {
@@ -124,13 +136,14 @@ export async function syncRemote(): Promise<boolean> {
     Object.assign(syncInfo, { state: "ok", detail: "", at: Date.now(), count: snap.docs.length });
     const remoteIds = new Set<string>();
     for (const d of snap.docs) {
-      const v = d.data();
-      if (!v || !Array.isArray(v.rows)) continue;
+      const v0 = d.data();
+      if (!v0 || !Array.isArray(v0.rows)) continue;
       remoteIds.add(d.id);
       let rp: Pattern;
-      // 저장소가 주는 data()는 얼려진(수정 불가) 객체라 깊은 복사 후에 맞춘다
-      try { rp = normalize({ ...JSON.parse(JSON.stringify(v)), id: d.id }); } catch (e) { console.warn("도안 받기 실패", d.id, e); continue; } // 한 도안이 깨져도 나머지는 받는다
+      // 저장소가 주는 data()는 얼려진(수정 불가) 객체라 깊은 복사 후에 맞춘다 (줄여 올린 도안은 풀어서)
+      try { rp = normalize({ ...(await unpackRemote(v0)), id: d.id }); } catch (e) { console.warn("도안 받기 실패", d.id, e); continue; } // 한 도안이 깨져도 나머지는 받는다
       const lp = state.patterns[d.id];
+      keepLocalPhoto(rp, lp);
       if (lp && (rp.rev || 0) > (lp.rev || 0)) {
         // 다른 기기·Claude가 도안 내용을 바꿈: 내용은 저장소 것, 진행은 이 기기 것
         const r = reconcile(lp, rp);
