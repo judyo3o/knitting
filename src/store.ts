@@ -68,8 +68,8 @@ export function active(): Pattern {
 /* ---------- 아티팩트: 진행 기록을 사람마다 서버(db)에 (다른 기기에서도) ---------- */
 const remoteTimers = new Map<string, number>();
 let remoteFail = false;
-/** 계정에 못 올린 도안 (이름) — 동기화 줄에 알린다 */
-export const remoteTooBig = new Set<string>();
+/** 계정에 못 올린 도안 (id → 이유) — 동기화 줄에 알린다 */
+export const remoteFailed = new Map<string, string>();
 
 /** 사진을 이 기기에만 둔 도안을 받았으면 이 기기 사진을 지키기 */
 function keepLocalPhoto(rp: Pattern, lp: Pattern | undefined) {
@@ -78,43 +78,51 @@ function keepLocalPhoto(rp: Pattern, lp: Pattern | undefined) {
 function queueRemote(p: Pattern) {
   if (!inArtifact) return;
   clearTimeout(remoteTimers.get(p.id));
-  remoteTimers.set(p.id, window.setTimeout(async () => {
-    remoteTimers.delete(p.id);
-    const col = await myCollection();
-    if (!col) return;
-    // 올리기 전에 저장소 쪽이 더 새 도안인지 확인 (다른 기기·Claude가 바꾼 걸 예전 사본으로 덮어쓰지 않게)
-    let cur = state.patterns[p.id] || p;
-    try {
-      const snap = await col.doc(p.id).get();
-      const v = snap?.exists ? await unpackRemote(snap.data()) : null;
-      if (v && Array.isArray(v.rows)) {
-        const rp0 = normalize({ ...v, id: p.id });
-        keepLocalPhoto(rp0, cur);
-        const r = reconcile(cur, rp0);
-        if (r.pattern !== cur) {
-          state.patterns[p.id] = cur = r.pattern;
-          db.savePattern(cur).catch(() => {});
-          pdfCache.delete(p.id);
-          onRemoteChange?.();
-        }
-        if (!r.push) return;
+  remoteTimers.set(p.id, window.setTimeout(() => { remoteTimers.delete(p.id); uploadRemote(p.id).catch(() => {}); }, 1200));
+}
+/** 도안 하나를 계정 저장소에 올린다. 못 올렸으면 그 이유(글)를, 올렸거나 올릴 필요가 없으면 null */
+async function uploadRemote(id: string): Promise<string | null> {
+  const col = await myCollection();
+  if (!col) return "계정 저장소에 연결하지 못했어요";
+  let cur = state.patterns[id];
+  if (!cur || cur.example) return null;
+  // 올리기 전에 저장소 쪽이 더 새 도안인지 확인 (다른 기기·Claude가 바꾼 걸 예전 사본으로 덮어쓰지 않게)
+  try {
+    const snap = await col.doc(id).get();
+    const v = snap?.exists ? await unpackRemote(snap.data()) : null;
+    if (v && Array.isArray(v.rows)) {
+      const rp0 = normalize({ ...v, id });
+      keepLocalPhoto(rp0, cur);
+      const r = reconcile(cur, rp0);
+      if (r.pattern !== cur) {
+        state.patterns[id] = cur = r.pattern;
+        db.savePattern(cur).catch(() => {});
+        pdfCache.delete(id);
+        onRemoteChange?.();
       }
-    } catch {}
-    const body = await packForRemote(cur);
-    if (!body) {
-      remoteTooBig.add(cur.name);
-      if (!remoteFail) toast(`'${cur.name}' 도안이 너무 커서 이 브라우저에만 저장했어요.`, 4000);
-      remoteFail = true;
-      return;
+      if (!r.push) return null;
     }
-    remoteTooBig.delete(cur.name);
-    try {
-      await col.doc(p.id).set(body);
-    } catch (e: any) {
-      if (!remoteFail) toast(e?.code === "quota_exceeded" ? "저장 공간이 가득 찼어요. 안 쓰는 도안을 지워주세요." : "이 브라우저에만 저장했어요. 다음에 다시 올릴게요.", 3600);
-      remoteFail = true;
-    }
-  }, 1200));
+  } catch {}
+  let body: any;
+  try { body = await packForRemote(cur); } catch (e: any) { body = null; console.warn("도안 줄이기 실패", e); }
+  if (!body) {
+    remoteFailed.set(id, "너무 커서");
+    if (!remoteFail) toast(`'${cur.name}' 도안이 너무 커서 이 브라우저에만 저장했어요.`, 4000);
+    remoteFail = true;
+    return "너무 커서";
+  }
+  try {
+    await col.doc(id).set(body);
+    remoteFailed.delete(id);
+    return null;
+  } catch (e: any) {
+    const why = e?.code === "quota_exceeded" ? "저장 공간이 가득 차서" : `올리기 실패${e?.code ? ` (${e.code})` : e?.message ? ` (${String(e.message).slice(0, 60)})` : ""}`;
+    console.warn("도안 올리기 실패", cur.name, e);
+    remoteFailed.set(id, why);
+    if (!remoteFail) toast(e?.code === "quota_exceeded" ? "저장 공간이 가득 찼어요. 안 쓰는 도안을 지워주세요." : "이 브라우저에만 저장했어요. 다음에 다시 올릴게요.", 3600);
+    remoteFail = true;
+    return why;
+  }
 }
 /** 저장소에서 받은 내용으로 이 기기 도안이 바뀌었을 때 (화면 다시 그리기) */
 export let onRemoteChange: (() => void) | null = null;
@@ -124,7 +132,7 @@ export async function reloadAi() {
   try { state.ai = migrateSettings(await db.getSetting("ai")); } catch {}
 }
 /** 계정 동기화 상태 (화면에 보여 주려고) */
-export const syncInfo = { state: "off" as "off" | "ok" | "fail", detail: "", at: 0, count: 0 };
+export const syncInfo = { state: "off" as "off" | "ok" | "fail", detail: "", at: 0, count: 0, uploaded: 0 };
 /** 서버 기록을 불러와 더 최신인 것으로 맞춘다. 바뀐 게 있으면 true */
 export async function syncRemote(): Promise<boolean> {
   if (!inArtifact) { syncInfo.state = "off"; return false; }
@@ -133,7 +141,7 @@ export async function syncRemote(): Promise<boolean> {
   let changed = false;
   try {
     const snap = await col.get();
-    Object.assign(syncInfo, { state: "ok", detail: "", at: Date.now(), count: snap.docs.length });
+    Object.assign(syncInfo, { state: "ok", detail: "", at: Date.now(), count: snap.docs.length, uploaded: 0 });
     const remoteIds = new Set<string>();
     for (const d of snap.docs) {
       const v0 = d.data();
@@ -164,8 +172,12 @@ export async function syncRemote(): Promise<boolean> {
         changed = true;
       }
     }
-    // 이 브라우저에만 있던 도안은 올린다
-    for (const p of Object.values(state.patterns)) if (!remoteIds.has(p.id)) queueRemote(p);
+    // 이 브라우저에만 있던 도안은 올린다 (끝날 때까지 기다려 결과를 알린다)
+    const local = Object.values(state.patterns).filter((p) => !p.example && !remoteIds.has(p.id));
+    for (const p of local) { clearTimeout(remoteTimers.get(p.id)); remoteTimers.delete(p.id); }
+    const res = await Promise.all(local.map((p) => uploadRemote(p.id).catch((e) => String(e?.message || e))));
+    const up = res.filter((r) => !r).length;
+    if (up) { syncInfo.count += up; syncInfo.uploaded = up; changed = true; }
   } catch (e: any) {
     Object.assign(syncInfo, { state: "fail", detail: "계정 저장소에서 불러오지 못했어요" + (e?.code ? ` (${e.code})` : "") });
   }

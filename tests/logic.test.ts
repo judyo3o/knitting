@@ -1133,4 +1133,13 @@ it("큰 도안은 단 목록을 줄여 올리고 받을 때 그대로 푼다", a
   // 작은 도안은 그대로
   const small = newPattern({ id: "s", name: "s" });
   expect((await packForRemote(small)).rowsZ).toBeUndefined();
+  // 단 말고 다른 곳(기록·메모)이 커도 전체를 줄여 올린다
+  const p2 = newPattern({ id: "big2", name: "big2" });
+  p2.info = "도안 앞쪽 설명 ".repeat(30000);
+  const b2 = await packForRemote(p2);
+  expect(typeof b2.allZ).toBe("string");
+  expect(b2.rows).toEqual([]);
+  const back2 = await unpackRemote(b2);
+  expect(back2.info).toBe(p2.info);
+  expect(back2.id).toBe("big2");
 });

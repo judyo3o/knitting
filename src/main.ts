@@ -14,7 +14,7 @@ import { blobB64, canvasBlob, coverPhoto, renderRegion, textItems } from "./pdf"
 import type { Guide } from "./symbolid";
 import { chartFor, chartsForSize, chartTitle, chartTitleCount, findCharts, findLegend, LEGEND_RE, partTitleScore, rowH, rowY, sizeRange, stitchAxis, type Chart } from "./pdfgeom";
 import { explainCheck, explainDraft, explainHead } from "./prompts";
-import { active, commit, exportJson, importJson, load, pdfOf, pushAllFiles, reloadAi, remoteTooBig, removePattern, saveNow, setActive, setOnRemoteChange, startAutosave, state, syncInfo, syncRemote } from "./store";
+import { active, commit, exportJson, importJson, load, pdfOf, pushAllFiles, reloadAi, remoteFailed, removePattern, saveNow, setActive, setOnRemoteChange, startAutosave, state, syncInfo, syncRemote } from "./store";
 import { openSettings, manualHandler, openViewer } from "./dialogs";
 import { openUpload } from "./upload";
 import { openEditor, type DrawSize } from "./drawui";
@@ -1516,7 +1516,9 @@ function renderSub(p: Pattern, s: string, r: Row) {
 /** 계정 동기화 상태 한 줄 */
 function syncText() {
   if (!inArtifact) return "진행은 이 기기에만 저장돼요 · 10분마다 백업";
-  if (syncInfo.state === "ok") return `같은 Claude 계정의 다른 기기와 동기화돼요 · 계정에 도안 ${syncInfo.count}개 · ${fmtTime(syncInfo.at)} 확인` + (remoteTooBig.size ? ` · 너무 커서 이 기기에만: ${[...remoteTooBig].join(", ")}` : "");
+  const mine = Object.values(state.patterns).filter((p) => !p.example).length;
+  const failed = [...remoteFailed].map(([id, why]) => `${state.patterns[id]?.name || id}(${why})`);
+  if (syncInfo.state === "ok") return `같은 Claude 계정의 다른 기기와 동기화돼요 · 계정에 도안 ${syncInfo.count}개 · 이 기기 ${mine}개 · ${fmtTime(syncInfo.at)} 확인` + (failed.length ? ` · 계정에 못 올림: ${failed.join(", ")}` : "");
   if (syncInfo.state === "fail") return `계정 동기화 안 됨: ${syncInfo.detail}`;
   return "계정 저장소에 연결하는 중…";
 }
@@ -1572,7 +1574,7 @@ function backupCard(p: Pattern) {
         h("button", { class: "btn ghost", type: "button", text: "진행 내보내기", on: { click: () => download(`knitting-progress-${new Date().toISOString().slice(0, 10)}.json`, exportJson()) } }),
         h("button", { class: "btn ghost", type: "button", text: "가져오기", on: { click: importFile } }),
         h("button", { class: "btn ghost", type: "button", text: "백업에서 복원", on: { click: restoreDialog } }),
-        inArtifact ? h("button", { class: "btn ghost", type: "button", text: "계정과 지금 동기화", on: { click: async () => { const c = await syncRemote(); render(); toast(syncInfo.state === "ok" ? (c ? "다른 기기의 기록을 받았어요." : "이미 최신이에요.") : syncText(), 4000); } } }) : null)),
+        inArtifact ? h("button", { class: "btn ghost", type: "button", text: "계정과 지금 동기화", on: { click: async () => { const c = await syncRemote(); render(); toast(syncInfo.state !== "ok" || remoteFailed.size ? syncText() : syncInfo.uploaded ? `이 기기에만 있던 도안 ${syncInfo.uploaded}개를 계정에 올렸어요.` : c ? "다른 기기의 기록을 받았어요." : "이미 최신이에요.", 6000); } } }) : null)),
     h("div", { class: "danger" },
       h("button", { class: "link", type: "button", text: "페이지 더 읽어서 붙이기", on: { click: () => openUpload({ appendTo: p.id, onDone: render }) } }),
       p.src === "pdf" ? h("button", { class: "link", type: "button", text: "이 기기에 PDF 다시 연결", on: { click: () => openUpload({ appendTo: p.id, relink: true, onDone: render }) } }) : null,
