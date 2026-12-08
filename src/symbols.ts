@@ -43,11 +43,16 @@ export function legendEntries(items: TItem[], lg: Box): LegendEntry[] {
   const nameX = [...votes.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? lg.x0 + w * 0.4;
   const out: LegendEntry[] = [];
   let prev: (LegendEntry & { y: number; h: number }) | null = null;
+  let noteY: number | null = null;
   for (const l of lines) {
     const sym = l.items.filter((i) => i.x + i.w <= nameX - 2).map((i) => i.str).join(" ").trim();
     const name = l.items.filter((i) => i.x + i.w > nameX - 2).map((i) => i.str).join(" ").replace(/\s+/g, " ").trim();
     if (!name && !sym) continue;
     if (!sym && /^\d{1,3}$/.test(name)) continue; // 쪽 번호
+    // 기호표 위아래 안내문("⚠ 차트에서 제시된 …", "- 차트는 겉면 기준 …")은 기호가 아니다
+    if (/^[⚠※*•·\-–]$/.test(sym) || (!sym && /^[-–•※*]\s/.test(name)) || /^⚠/.test(name)) { prev = null; noteY = l.y; continue; }
+    if (!sym && noteY != null && l.y - noteY < l.h * 1.9) { noteY = l.y; continue; } // 안내문 다음 줄
+    noteY = null;
     // 이름이 두 줄로 넘어간 경우
     if (!sym && prev && l.y - prev.y < l.h * 1.9) {
       prev.name += " " + name;
@@ -145,7 +150,12 @@ export function gridLattice(dark: (x: number, y: number) => boolean, xA: number,
   }
   const offs = xs.map((x) => ((x % w) + w) % w);
   let bestOff = fixedOff ?? offs[0], bestN = 0;
-  if (fixedOff != null) bestN = Infinity;
+  if (fixedOff != null) {
+    // 코 번호에서 잡은 경계는 근사값: 그 근처(칸 폭 25% 안)에서 실제로 찾은 선들의 평균 위치로 맞춘다
+    const dif = offs.map((o) => { let d = o - fixedOff!; if (d > w / 2) d -= w; if (d < -w / 2) d += w; return d; }).filter((d) => Math.abs(d) < w * 0.25);
+    if (dif.length) bestOff = (((fixedOff + dif.reduce((a, b) => a + b, 0) / dif.length) % w) + w) % w;
+    bestN = Infinity;
+  }
   for (const o of offs) {
     const n = offs.filter((v) => Math.min(Math.abs(v - o), w - Math.abs(v - o)) < Math.max(1, w * 0.12)).length;
     if (n > bestN) { bestN = n; bestOff = o; }

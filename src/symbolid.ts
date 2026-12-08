@@ -87,6 +87,14 @@ function tightCrop(ctx: CanvasRenderingContext2D, a: Box, s: number): HTMLCanvas
     // 자른 영역 오른쪽 끝(이름 칸 쪽)까지 길게 이어진 줄: 기호 상자는 이름 칸에 닿지 않는다
     rule[y] = w > 40 && b >= w - 3 && b - a > w * 0.25 && n > (b - a) * 0.25 ? 1 : 0;
   }
+  // 구분선은 얇다: 여러 줄 넘게 이어지면(넓은 교차뜨기 기호 상자) 구분선이 아니다
+  for (let y = 0; y < h; ) {
+    if (!rule[y]) { y++; continue; }
+    let e = y;
+    while (e < h && rule[e]) e++;
+    if (e - y > Math.max(4, s * 1.5)) for (let k = y; k < e; k++) rule[k] = 0;
+    y = e;
+  }
   // 구분선 바로 옆 흐린 줄(안티앨리어싱)도
   for (let y = 0; y < h; y++) if (!rule[y] && ((y > 0 && rule[y - 1] === 1) || (y < h - 1 && rule[y + 1] === 1))) {
     let n = 0;
@@ -283,8 +291,9 @@ function rowCtx(pdf: Pdf, page: number, bmp: Bitmap, c: Chart, n: number): Promi
     const h = rowH(c);
     const yTop = rowY(c, n) - h / 2;
     // 이 단 위아래 몇 단만 높은 배율로 따로 그린다 (화면용 차트 그림은 휴대폰 때문에 작게 그려서 가는 선이 사라짐)
-    const ry0 = Math.max(0, rowY(c, Math.min(c.nMax, n + 6)) - h);
-    const ry1 = Math.min(bmp.h, rowY(c, Math.max(c.nMin, n - 6)) + h);
+    // 번호 없는 끝 단(맨 아래 1단 등)을 누르면 그 단까지 들어가게
+    const ry0 = Math.max(0, Math.min(rowY(c, Math.min(c.nMax, n + 6)), rowY(c, n)) - h);
+    const ry1 = Math.min(bmp.h, Math.max(rowY(c, Math.max(c.nMin, n - 6)), rowY(c, n)) + h);
     const strip = await stripOf(pdf, page, Math.max(bmp.scale, 26 / h), ry0, ry1);
     const S = strip.width / bmp.w;
     const OY = ry0 * S;
@@ -506,8 +515,16 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
   // 기호 폭: 이 단에서 칸 사이 격자선이 끊긴 만큼(교차뜨기처럼 여러 칸에 걸친 기호)
   const lineAt = (xb: number) => {
     const ya = Math.round((yTop + h * 0.25) * S), yb = Math.round((yTop + h * 0.75) * S);
+    // 경계 위치가 실제 선과 1px 넘게 어긋날 수 있어 칸 폭 8%까지 본다 (세로로 끊김 없는 선만이라 기호 획은 안 걸린다)
+    const tol = Math.max(1, Math.round(lat!.w * 0.08));
     let n2 = 0;
-    for (let yy = ya; yy < yb; yy++) if (dark(xb - 1, yy) || dark(xb, yy) || dark(xb + 1, yy)) n2++;
+    // 색칠된 칸(교차뜨기 칸 바탕 등) 옆 선은 흐리게 그리면 색이 섞여 회색 판정(dark)에서 빠진다 → 조금 덜 엄격하게
+    const lineish = (px: number, py: number) => {
+      const i = (Math.round(py - OY) * img.width + Math.round(px)) * 4;
+      const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+      return r !== undefined && r + g + b < 3 * 212 && Math.max(r, g, b) - Math.min(r, g, b) < 40;
+    };
+    for (let yy = ya; yy < yb; yy++) { for (let d = -tol; d <= tol; d++) if (dark(xb + d, yy) || lineish(xb + d, yy)) { n2++; break; } }
     return n2 / Math.max(1, yb - ya) > 0.85; // 진짜 격자선은 끊김이 없다 (교차뜨기 사선이 경계를 지나면 30~70%)
   };
   let cL = k, cR = k;
