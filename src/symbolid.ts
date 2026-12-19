@@ -522,11 +522,19 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
   });
   // 1) 글자 기호
   const t = textAt(items, x, y);
-  const token = t ? t.str.trim() : "";
+  const raw = t ? t.str.trim() : "";
   if (t) {
-    const e = matchToken(token, entries);
-    if (e) return out(token, e, false, rect);
+    const e = matchToken(raw, entries);
+    if (e) return out(raw, e, false, rect);
   }
+  // 글꼴이 깨져 기호 글자가 문장부호로 나온 것(차트의 'DS'가 '!"'로): 글자로 보지 않고 그림으로 비교
+  const garbled = raw.length >= 2 && /^[!-/:-@[-`{-~]+$/.test(raw) && !/^[|\-/\\+]+$/.test(raw);
+  if (garbled) {
+    // 글자 수가 같은 글자 기호가 기호표에 하나뿐이면 그것 (RS·WS는 편물 면 표시라 칸 기호가 아님). 칸 색이 기호표와 달라도(하늘색 DS 등)
+    const same = entries.filter((e) => /^[A-Za-z]+$/.test(e.sym) && e.sym.length === raw.length && !/^(?:RS|WS)$/i.test(e.sym));
+    if (same.length === 1) return out(same[0].sym, same[0], true, rect);
+  }
+  const token = garbled ? "" : raw;
   if (!lat || !rect) return { ...out(token, null, true, null), name: token ? "기호표에서 찾지 못했어요" : "칸을 찾지 못했어요" };
   // 2) 그림 기호: 기호표 그림과 비교 (기호가 여러 칸이면 누른 칸을 포함하는 자리마다)
   const cellRatio = lat.w / (h * S);
