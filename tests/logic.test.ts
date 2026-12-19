@@ -91,6 +91,10 @@ describe("chunks", () => {
   it("unknown → null", () => {
     expect(countChunk("끝까지 겉뜨기")).toBeNull();
     expect(countChunk("[겉2, 안2] 총 3번 반복")).toBe(12);
+    // 실 위치 꾸밈말은 콧수와 상관없다
+    expect(countChunk("sl1 wyib")).toBe(1);
+    expect(countChunk("sl2 wyif")).toBe(2);
+    expect(countChunk("wyib")).toBeNull();
     expect(countChunk("DS")).toBe(1);
     expect(countChunk("A 3코")).toBe(3);
   });

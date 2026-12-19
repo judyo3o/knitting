@@ -181,6 +181,8 @@ const TOKENS: Tok[] = [
 /** 배색 색 기호 접두 ("A ", "MC색 ", "C1 ") — 콧수에는 영향 없음 */
 const COLOR_PREFIX = /^(?:MC|CC\d?|C\d{1,2}|[A-F])(?:색|실)?(?=\s|$)/;
 const SKIP = /^(?:마커\s*(?:옮기기|걸기|빼기)?|pm|sm|rm)(?![a-z])/i;
+/** 실 위치·옮기는 방향 같은 꾸밈말 ("sl1 wyib", "sl2 pwise") — 콧수에 영향 없음 */
+const MODIFIER = /^(?:wyib|wyif|kwise|pwise|knitwise|purlwise|with\s+yarn\s+in\s+(?:back|front))(?![a-z])/i;
 
 /** 묶음 하나가 왼바늘에서 쓰는 코 수. 모르는 말이 있으면 null */
 export function countChunk(chunk: string): number | null {
@@ -223,6 +225,11 @@ export function countChunk(chunk: string): number | null {
     const cp = s.match(COLOR_PREFIX);
     if (cp) {
       s = s.slice(cp[0].length);
+      continue;
+    }
+    const md = any ? s.match(MODIFIER) : null;
+    if (md) {
+      s = s.slice(md[0].length);
       continue;
     }
     const sk = s.match(SKIP);
