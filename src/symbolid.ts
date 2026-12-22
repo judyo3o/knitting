@@ -320,6 +320,45 @@ function rowCtx(pdf: Pdf, page: number, bmp: Bitmap, c: Chart, n: number): Promi
       while (B[0] - lat.w * 0.5 > e0 && B[0] - lat.w >= c.x0 * S) B.unshift(B[0] - lat.w);
       while (B[B.length - 1] + lat.w * 0.5 < e1 && B[B.length - 1] + lat.w <= c.x1 * S) B.push(B[B.length - 1] + lat.w);
     }
+    // 이 단에서만 바깥으로 넓어진 칸(늘림 단 끝 코): 위아래 단이 좁아 격자선 찾기에서 빠진다
+    // → 칸 너비만큼 바깥에 이 단 높이 내내 이어지는 세로선과 위·아래 가로선이 있으면 칸을 붙인다
+    if (lat && B.length >= 2) {
+      const tol = Math.max(1, Math.round(lat.w * 0.12));
+      const ya = Math.round((yTop + h * 0.15) * S), yb = Math.round((yTop + h * 0.85) * S);
+      const vline = (xc: number) => {
+        let best = -1, bx = xc;
+        for (let d = -tol; d <= tol; d++) {
+          let n2 = 0;
+          // 색칸 옆 선은 색이 섞여 회색 판정에서 빠진다 → 양옆보다 확실히 진하면 선
+          for (let yy = ya; yy < yb; yy++) { const px = Math.round(xc) + d; if (dark(px, yy) || lum(px, yy) < Math.min(lum(px - gap, yy), lum(px + gap, yy)) - 30) n2++; }
+          if (n2 > best) { best = n2; bx = Math.round(xc) + d; }
+        }
+        return best / Math.max(1, yb - ya) > 0.85 ? bx : null;
+      };
+      // 색칠된 칸(늘림 M1L 연두 칸 등)의 테두리는 색이 섞여 회색 판정에서 빠진다 → 흰 바탕이 아니면 선으로
+      const inked = (px: number, py: number) => {
+        const i = (Math.round(py - OY) * img.width + Math.round(px)) * 4;
+        const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+        return r !== undefined && r + g + b < 3 * 235;
+      };
+      const hline = (xa: number, xb: number, yy: number) => {
+        let n2 = 0, m2 = 0;
+        for (let x = Math.round(xa + (xb - xa) * 0.2); x <= xa + (xb - xa) * 0.8; x++) { m2++; for (let d = -2; d <= 2; d++) if (dark(x, yy + d) || inked(x, yy + d)) { n2++; break; } }
+        return m2 > 0 && n2 / m2 > 0.7;
+      };
+      const top = Math.round(yTop * S), bot = Math.round((yTop + h) * S);
+      const cellAt = (xa: number, xb: number) => hline(xa, xb, top) && hline(xa, xb, bot);
+      for (let i = 0; i < 4; i++) {
+        const x = vline(B[0] - lat.w);
+        if (x == null || x < c.x0 * S - 1 || !cellAt(x, B[0])) break;
+        B.unshift(x);
+      }
+      for (let i = 0; i < 4; i++) {
+        const x = vline(B[B.length - 1] + lat.w);
+        if (x == null || x > c.x1 * S + 1 || !cellAt(B[B.length - 1], x)) break;
+        B.push(x);
+      }
+    }
     return { h, yTop, S, OY, img, dark, lat, B, M: B.length - 1 };
   })();
   ctxCache.set(key, pr);
