@@ -261,8 +261,10 @@ export function rowText(st: RowStitch[], ws: boolean): string {
       if (/겉뜨기|knit/i.test(sm)) return "겉";
       nm = sm;
     }
+    // "(RS) 실을 뒤에 두고 걸러뜨기"처럼 면 표시만 붙은 걸러뜨기
+    if (/걸러\s*뜨기/.test(nm) && !/겉뜨기|안뜨기/.test(nm.replace(/걸러\s*뜨기/g, ""))) return /뒤에/.test(nm) ? "sl1 wyib" : /앞에/.test(nm) ? "sl1 wyif" : "sl1";
     const lead = nm.match(/^([A-Za-z0-9/]{1,8})\s*(?:\[|:)/)?.[1];
-    if (lead && !/^(RS|WS)$/.test(lead)) return lead === "Sl" ? "sl1" : lead;
+    if (lead && !/^(RS|WS)$/.test(lead)) return lead === "Sl" ? (/뒤에|wyib/i.test(nm) ? "sl1 wyib" : /앞에|wyif/i.test(nm) ? "sl1 wyif" : "sl1") : lead;
     const ko: [RegExp, string][] = [[/^Turn\b/i, "턴"], [/^Bobble\b/i, "버블"], [/Lateral Braid|가로선/i, "가로선 스티치"], [/Backward Loop|감아코/i, "감아코"], [/^Double Stitch\b/i, "DS"]];
     for (const [re, w] of ko) if (re.test(nm)) return w;
     // "오른코 위 2코 교차뜨기 - 2/2 LC" → "2/2 LC", "[K2tog] 왼코…" → 기호 약어

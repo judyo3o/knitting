@@ -269,6 +269,21 @@ function glyphCell(token: string, cellRatio: number): ImageData {
 const tmplPix = new WeakMap<HTMLCanvasElement, ImageData>();
 /** 기호표 그림의 교차 방향·가로줄 (칸 수별) */
 const tmplDir = new WeakMap<HTMLCanvasElement, Record<string, { dir: number | null; dash: boolean }>>();
+/** 회색으로 칠한 칸 바탕 (감아코 칸 등) */
+function greyFillC(c: number[]): boolean {
+  const sat = Math.max(...c) - Math.min(...c), l = (c[0] + c[1] + c[2]) / 3;
+  return sat < 20 && l < 235 && l > 60;
+}
+const tmplBgs = new WeakMap<HTMLCanvasElement, number[]>();
+/** 기호표 칸의 바탕색 (안쪽 모서리 근처) */
+function tmplBg(c: HTMLCanvasElement): number[] {
+  let v = tmplBgs.get(c);
+  if (!v) {
+    const d = tpix(c), i = (Math.round(c.height * 0.2) * c.width + Math.round(c.width * 0.2)) * 4;
+    tmplBgs.set(c, (v = [d.data[i], d.data[i + 1], d.data[i + 2]]));
+  }
+  return v;
+}
 function tpix(c: HTMLCanvasElement) {
   let d = tmplPix.get(c);
   if (!d) tmplPix.set(c, (d = c.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height)));
@@ -325,15 +340,22 @@ function rowCtx(pdf: Pdf, page: number, bmp: Bitmap, c: Chart, n: number): Promi
     if (lat && B.length >= 2) {
       const tol = Math.max(1, Math.round(lat.w * 0.12));
       const ya = Math.round((yTop + h * 0.15) * S), yb = Math.round((yTop + h * 0.85) * S);
+      const cdiff = (pa: number, pb: number, py: number) => {
+        const i = (Math.round(py - OY) * img.width + Math.round(pa)) * 4, j = (Math.round(py - OY) * img.width + Math.round(pb)) * 4;
+        return Math.abs(img.data[i] - img.data[j]) + Math.abs(img.data[i + 1] - img.data[j + 1]) + Math.abs(img.data[i + 2] - img.data[j + 2]);
+      };
       const vline = (xc: number) => {
         let best = -1, bx = xc;
         for (let d = -tol; d <= tol; d++) {
           let n2 = 0;
           // 색칸 옆 선은 색이 섞여 회색 판정에서 빠진다 → 양옆보다 확실히 진하면 선
-          for (let yy = ya; yy < yb; yy++) { const px = Math.round(xc) + d; if (dark(px, yy) || lum(px, yy) < Math.min(lum(px - gap, yy), lum(px + gap, yy)) - 30) n2++; }
-          if (n2 > best) { best = n2; bx = Math.round(xc) + d; }
+          // 주황 감아코 칸처럼 선보다 칸이 더 진하면 밝기로는 못 찾는다 → 양옆 색과 확실히 다르면 선
+          for (let yy = ya; yy < yb; yy++) { const px = Math.round(xc) + d; if (dark(px, yy) || lum(px, yy) < Math.min(lum(px - gap, yy), lum(px + gap, yy)) - 30 || (cdiff(px, px - gap, yy) > 90 && cdiff(px, px + gap, yy) > 90)) n2++; }
+          // 선으로 볼 만한 곳 중 칸 너비로 짐작한 자리에 가장 가까운 것 (칸 안 기호 획에 끌려가지 않게)
+          const ok = n2 / Math.max(1, yb - ya) > 0.85;
+          if (ok && (best < 0 || Math.abs(d) < Math.abs(bx - Math.round(xc)) || (Math.abs(d) === Math.abs(bx - Math.round(xc)) && n2 > best))) { best = n2; bx = Math.round(xc) + d; }
         }
-        return best / Math.max(1, yb - ya) > 0.85 ? bx : null;
+        return best >= 0 ? bx : null;
       };
       // 색칠된 칸(늘림 M1L 연두 칸 등)의 테두리는 색이 섞여 회색 판정에서 빠진다 → 흰 바탕이 아니면 선으로
       const inked = (px: number, py: number) => {
@@ -348,13 +370,14 @@ function rowCtx(pdf: Pdf, page: number, bmp: Bitmap, c: Chart, n: number): Promi
       };
       const top = Math.round(yTop * S), bot = Math.round((yTop + h) * S);
       const cellAt = (xa: number, xb: number) => hline(xa, xb, top) && hline(xa, xb, bot);
-      for (let i = 0; i < 4; i++) {
-        const x = vline(B[0] - lat.w);
+      // 감아코처럼 단 끝에 여러 칸이 한꺼번에 붙는 단도 있다 (앞판 목선 감아코 12코·21코)
+      for (let i = 0; i < 30; i++) {
+        const x = vline(B[0] - (B.length >= 2 ? Math.max(lat.w * 0.9, Math.min(lat.w * 1.1, B[1] - B[0])) : lat.w)); // 바로 옆 칸 너비로 짐작 (칸이 조금씩 넓어도 밀리지 않게)
         if (x == null || x < c.x0 * S - 1 || !cellAt(x, B[0])) break;
         B.unshift(x);
       }
-      for (let i = 0; i < 4; i++) {
-        const x = vline(B[B.length - 1] + lat.w);
+      for (let i = 0; i < 30; i++) {
+        const x = vline(B[B.length - 1] + (B.length >= 2 ? Math.max(lat.w * 0.9, Math.min(lat.w * 1.1, B[B.length - 1] - B[B.length - 2])) : lat.w));
         if (x == null || x > c.x1 * S + 1 || !cellAt(B[B.length - 1], x)) break;
         B.push(x);
       }
@@ -592,7 +615,13 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
       const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
       return r !== undefined && r + g + b < 3 * 212 && Math.max(r, g, b) - Math.min(r, g, b) < 40;
     };
-    for (let yy = ya; yy < yb; yy++) { for (let d = -tol; d <= tol; d++) if (dark(xb + d, yy) || lineish(xb + d, yy)) { n2++; break; } }
+    // 흰 칸과 주황 감아코 칸 사이처럼 선이 옅으면 양옆 색과 확실히 다른지로
+    const g2 = Math.max(2, Math.round(lat!.w * 0.25));
+    const cd = (pa: number, pb: number, py: number) => {
+      const i = (Math.round(py - OY) * img.width + Math.round(pa)) * 4, j = (Math.round(py - OY) * img.width + Math.round(pb)) * 4;
+      return Math.abs(img.data[i] - img.data[j]) + Math.abs(img.data[i + 1] - img.data[j + 1]) + Math.abs(img.data[i + 2] - img.data[j + 2]);
+    };
+    for (let yy = ya; yy < yb; yy++) { for (let d = -tol; d <= tol; d++) if (dark(xb + d, yy) || lineish(xb + d, yy) || (cd(xb + d, xb + d - g2, yy) > 90 && cd(xb + d, xb + d + g2, yy) > 90)) { n2++; break; } }
     return n2 / Math.max(1, yb - ya) > 0.85; // 진짜 격자선은 끊김이 없다 (교차뜨기 사선이 경계를 지나면 30~70%)
   };
   let cL = k, cR = k;
@@ -695,13 +724,19 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
           if (dh < shapeD) { shapeD = dh; wantD = want * 2; }
         }
       }
-      const d = shapeD + dirPen + dashPen + 0.08 * Math.abs(Math.log(Math.max(0.3, wantD) / cells)) + (!token && spanOf(tm.entry) != null && spanOf(tm.entry) !== cells ? 0.4 : 0) + (!token && cells > 1 && spanOf(tm.entry) == null && /[a-z]/i.test(tm.entry.sym) ? 0.25 : 0); // 여러 칸인데 글자 기호(L, R…)는 거의 아님 // 칸 수가 다른 교차뜨기는 아님
+      // 기호표 칸은 색칠(연두 M1L 등)인데 차트 칸은 흰색·회색이면 다른 기호 (회색 칠한 '—'를 M1LP로 보지 않게)
+      const tb = tmplBg(tm.canvas);
+      const sat = (c: number[]) => Math.max(...c) - Math.min(...c), greyFill = greyFillC;
+      // 둘 다 회색으로 칠한 칸(감아코 칸)이면 조금 더 닮은 것으로 (칠한 칸의 고리 기호가 V·걸러뜨기와 헷갈리지 않게)
+      const colPen = token ? 0 : sat(tb) >= 25 && sat(myBg) < 12 ? 0.2 : greyFill(tb) && (tb[0] + tb[1] + tb[2]) / 3 < 190 && greyFill(myBg) ? -0.1 : 0; // 기호표는 진한 회색 칠
+      const d = colPen + shapeD + dirPen + dashPen + 0.08 * Math.abs(Math.log(Math.max(0.3, wantD) / cells)) + (!token && spanOf(tm.entry) != null && spanOf(tm.entry) !== cells ? 0.4 : 0) + (!token && cells > 1 && spanOf(tm.entry) == null && /[a-z]/i.test(tm.entry.sym) ? 0.25 : 0); // 여러 칸인데 글자 기호(L, R…)는 거의 아님 // 칸 수가 다른 교차뜨기는 아님
       if (!best || d < best.d) { second = best && bestTm ? { ...best, tm: bestTm } : second; best = { e: tm.entry, d, start: cL, cells }; bestTm = tm; }
       else if (!second || d < second.d) second = { e: tm.entry, d, start: cL, cells, tm };
     }
     // 여러 칸 상자 가운데 한 칸 기호를 그린 경우(두 칸 상자 안 O): 늘려 비교하면 O와 ↺가 거의 같아진다
     // → 가장 닮은 둘을 잉크가 있는 부분만 같은 크기로 잘라 다시 비교
-    if (!token && cells > 1 && best && bestTm && second && second.d - best.d < 0.05 && spanOf(best.e) == null && spanOf(second.e) == null && bestTm.canvas && second.tm.canvas) {
+    // 한 칸 기호도: 크게 그린 버블(●)이 기호표의 작은 ●보다 칠한 감아코 칸에 더 가깝게 나오는 일이 있다
+    if (!token && best && bestTm && second && (cells > 1 ? second.d - best.d < 0.05 : best.d > 0.5 && second.d - best.d < 0.15 && !(greyFillC(myBg) && bestTm.canvas && greyFillC(tmplBg(bestTm.canvas)))) && spanOf(best.e) == null && spanOf(second.e) == null && bestTm.canvas && second.tm.canvas) {
       const N = 16;
       const inkBox = (im: ImageData, x0: number, y0: number, x1: number, y1: number) => {
         let bx0 = Infinity, by0 = Infinity, bx1 = -1, by1 = -1;

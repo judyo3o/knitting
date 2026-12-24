@@ -1236,3 +1236,9 @@ describe("안면 단 늘림", () => {
     expect(rowText(st, false)).not.toContain("M1LP");
   });
 });
+
+describe("걸러뜨기 이름", () => {
+  it("Sl [Slip] 설명에 '뒤에'가 있으면 sl1 wyib", () => {
+    expect(rowText([{ sym: "", name: "Sl [Slip] : 실을 뒤에 두고 안뜨기 방향으로 걸러뜨기" }] as any, false)).toBe("sl1 wyib");
+  });
+});
