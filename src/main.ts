@@ -12,7 +12,7 @@ import {
 } from "./model";
 import { blobB64, canvasBlob, coverPhoto, renderRegion, textItems } from "./pdf";
 import type { Guide } from "./symbolid";
-import { chartFor, chartsForSize, chartTitle, chartTitleCount, findCharts, findLegend, LEGEND_RE, partTitleScore, rowH, rowY, sizeRange, stitchAxis, type Chart } from "./pdfgeom";
+import { chartCaption, chartFor, chartsForSize, chartTitle, chartTitleCount, findCharts, findLegend, LEGEND_RE, partTitleScore, rowH, rowY, sizeRange, stitchAxis, type Chart } from "./pdfgeom";
 import { explainCheck, explainDraft, explainHead } from "./prompts";
 import { active, commit, exportJson, importJson, load, pdfOf, pushAllFiles, reloadAi, remoteFailed, removePattern, saveNow, setActive, setOnRemoteChange, startAutosave, state, syncInfo, syncRemote } from "./store";
 import { openSettings, manualHandler, openViewer } from "./dialogs";
@@ -866,7 +866,7 @@ async function bmpForSize(p: Pattern, pdf: any, page: number, bmp: any, part = "
   for (const c of bmp.charts) charts.push(...(chartTitleCount(items, c) >= 2 ? splitChartByGap(bmp, c) : [c]));
   if (p.size && charts.length > 1) charts = chartsForSize(items, charts, p.size);
   if (part && charts.length > 1) {
-    const sc = charts.map((c) => partTitleScore(part, chartTitle(items, c)));
+    const sc = charts.map((c) => partTitleScore(part, chartTitle(items, c)) + 3 * partTitleScore(part, chartCaption(items, c))); // 차트 아래 이름표가 더 확실
     const best = Math.max(...sc);
     if (best > 0 && sc.filter((v) => v === best).length < charts.length) charts = charts.filter((_, i) => sc[i] === best);
   }

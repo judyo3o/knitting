@@ -310,7 +310,7 @@ function rowCtx(pdf: Pdf, page: number, bmp: Bitmap, c: Chart, n: number): Promi
     const gap = Math.max(2, Math.round(S * 0.9));
     const thinLine = (px: number, py: number) => dark(px, py) && lum(px, py) < Math.min(lum(px - gap, py), lum(px + gap, py)) - 20;
     // 코 번호 축이 있으면 칸 너비·경계를 알려 준다 (칸 안 '|' 기호를 격자선으로 착각하지 않게)
-    const ax = stitchAxis((await textItems(pdf, page)).items, c);
+    const ax = stitchAxis((await textItems(pdf, page)).items, c, n);
     const lat = gridLattice(thinLine, c.x0 * S, c.x1 * S, yA, yB, ax ? { w: Math.abs(ax.b) * S, edge: (ax.a + ax.b * 0.5) * S } : null);
     // 칸 경계는 실제로 찾은 격자선 위치로 (너비×번호로 계산하면 칸이 많을 때 오차가 쌓인다)
     const B = lat ? boundaries(lat.xs, lat.w) : [];
@@ -439,7 +439,7 @@ export async function readRow(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, n
   const yMid = rowY(c, n);
   const items = (await textItems(pdf, page)).items;
   // 코 번호 축(차트 아래·위의 "38 … 5 1")이 있으면 그 사이 칸만 코다 — 바깥 칸은 시작 화살표(→ ←) 같은 표시용
-  const ax = stitchAxis(items, c);
+  const ax = stitchAxis(items, c, n);
   const span: [number, number] | null = ax ? [ax.x0, ax.x1] : null;
   const cw = (B[M] - B[0]) / M / S;
   const inSpan = (k: number) => {
@@ -525,7 +525,7 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
   }
   const items = (await textItems(pdf, page)).items;
   // 코 번호 축이 있으면 그 번호로 센다. 번호 밖 칸(단 번호 상자·시작 화살표 칸)은 코가 아님
-  const ax = stitchAxis(items, c);
+  const ax = stitchAxis(items, c, n);
   const vAt = (px: number) => (ax ? Math.round((px - ax.a) / ax.b) : 0);
   if (range && rect) {
     const cx = (rect.x0 + rect.x1) / 2;

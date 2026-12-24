@@ -1200,3 +1200,24 @@ it("깨진 글자가 섞인 기호 이름을 정리한다", async () => {
   expect(cleanBroken(`${B}/${B}RC, 왼코${B}위 1코${B}교차뜨기`)).toBe("1/1RC, 왼코 위 1코 교차뜨기");
   expect(cleanBroken("겉뜨기")).toBe("겉뜨기");
 });
+
+import { stitchAxis, chartCaption, partTitleScore } from "../src/pdfgeom";
+describe("위로 넓어지는 차트 (앞판 어깨)", () => {
+  // 단 1~40, 단 높이 5. 아래 번호는 좁은 부분(코 1~10), 위 번호는 넓은 부분(코 1~30)
+  const c = { a: 300, b: -5, nMin: 1, nMax: 40, axes: [20, 330], x0: 10, x1: 340 };
+  const num = (v: number, x: number, y: number): TItem => ({ str: String(v), x: x - 2, y, w: 4, h: 3 });
+  const items: TItem[] = [
+    ...Array.from({ length: 10 }, (_, i) => num(i + 1, 300 - i * 5, 302 + 5)),
+    ...Array.from({ length: 30 }, (_, i) => num(i + 1, 300 - i * 5, 300 - 5 * 40 - 5)),
+    { str: "왼쪽 앞판", x: 150, y: 320, w: 30, h: 4 },
+  ];
+  it("아래쪽 단은 아래 번호, 위쪽 단은 위 번호", () => {
+    expect(stitchAxis(items, c, 5)?.max).toBe(10);
+    expect(stitchAxis(items, c, 35)?.max).toBe(30);
+    expect(stitchAxis(items, c)?.max).toBe(10);
+  });
+  it("차트 아래 이름표로 파트 고르기", () => {
+    expect(chartCaption(items, c)).toBe("왼쪽 앞판");
+    expect(partTitleScore("왼쪽 어깨·앞판", chartCaption(items, c))).toBeGreaterThan(partTitleScore("오른쪽 어깨·앞판", chartCaption(items, c)));
+  });
+});

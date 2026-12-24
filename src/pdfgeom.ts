@@ -171,7 +171,8 @@ function splitByGap(col: Pt[], k = 0): Pt[][] {
 /**
  * 코 번호 축: 차트 아래(또는 위)의 숫자 줄("38 34 … 5 1") → 가장 왼쪽·오른쪽 숫자의 가운데 x(pt)와 가장 큰 번호(= 콧수)
  */
-export function stitchAxis(items: TItem[], c: Chart): { x0: number; x1: number; max: number; a: number; b: number } | null {
+/** n(단)을 주면 그 단에 가까운 쪽(아래·위) 코 번호 줄을 먼저 쓴다: 위로 갈수록 넓어지는 차트(앞판 어깨)는 위 번호가 넓은 단을 다 덮는다 */
+export function stitchAxis(items: TItem[], c: Chart, n?: number): { x0: number; x1: number; max: number; a: number; b: number } | null {
   const h = rowH(c);
   const yBot = rowY(c, c.nMin) + h / 2, yTopC = rowY(c, c.nMax) - h / 2;
   const nearAxis = (x: number) => c.axes.some((a) => Math.abs(a - x) < h * 1.2); // 단 번호 줄 바로 옆 마지막 코 번호("22")는 남긴다
@@ -185,7 +186,9 @@ export function stitchAxis(items: TItem[], c: Chart): { x0: number; x1: number; 
     }
     return groups.sort((p, q) => q.length - p.length)[0] || [];
   };
-  for (const nums of [sameLine(pick(yBot, yBot + h * 3.5)), sameLine(pick(yTopC - h * 3, yTopC))]) {
+  const lines = [sameLine(pick(yBot, yBot + h * 3.5)), sameLine(pick(yTopC - h * 3, yTopC))];
+  if (n != null && n - c.nMin > c.nMax - n) lines.reverse();
+  for (const nums of lines) {
     if (nums.length < 3) continue;
     const pts = nums.map((i) => ({ x: i.x + i.w / 2, v: +i.str.trim() })).sort((a, b) => a.x - b.x);
     // 숫자가 한 방향으로만 늘거나 줄어야 코 번호 축
@@ -406,6 +409,11 @@ export function chartTitle(items: TItem[], c: Chart): string {
   // 제목은 차트 위나, 모양 낸 차트(뾰족한 꼭대기)면 차트 높이 안 빈 곳에 있다 — 단 번호 숫자는 빼고
   const top = rowY(c, c.nMax) - rowH(c) / 2, bot = rowY(c, Math.min(c.nMax, c.nMin + 10));
   return items.filter((i) => i.y > top - 280 && i.y < bot && i.x + i.w > c.x0 && i.x < c.x1 && !/^\s*\d{1,3}\s*$/.test(i.str)).sort((a, b) => a.y - b.y || a.x - b.x).map((i) => i.str).join(" ");
+}
+/** 차트 바로 아래 이름표 ("왼쪽 앞판"): 한 쪽에 차트 두 개를 싣고 제목은 함께 쓴 도안은 이것으로 나뉜다 — 코 번호 숫자는 빼고 */
+export function chartCaption(items: TItem[], c: Chart): string {
+  const bot = rowY(c, c.nMin) + rowH(c) / 2;
+  return items.filter((i) => i.y > bot && i.y < bot + 60 && i.x + i.w > c.x0 && i.x < c.x1 && !/^\s*\d{1,3}\s*$/.test(i.str)).sort((a, b) => a.y - b.y || a.x - b.x).map((i) => i.str).join(" ");
 }
 /** 차트 제목 낱말이 몇 개 들어 있나 (CHART/차트) — 둘 이상이면 차트 두 개가 붙어 있다 */
 export function chartTitleCount(items: TItem[], c: Chart): number {
