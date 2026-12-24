@@ -235,8 +235,16 @@ export function boundaries(xs: number[], w: number): number[] {
 
 export type RowStitch = { name: string; sym: string; cells: number; yarn?: boolean; x0?: number; x1?: number }; // yarn: 배색 칸 (name = 색 기호) · x0/x1: 차트 위 칸 범위(pt)
 /** 읽은 칸 → 서술 ("겉2, 안2, 2/2 LC, …"). 안면에서 뜨면 겉↔안을 바꾼다 */
+/** 안면(WS) 단에서 뜨는 늘림: 차트는 겉면 모양이라 M1L(겉면에서 왼쪽으로 기우는 겉코)은 안면에서 M1LP로 뜬다 (반대도) */
+export function wsIncrease(sym: string): string | null {
+  const m = sym.trim().match(/^M1\s*(L|R)(P?)$/i);
+  if (!m) return null;
+  return "M1" + m[1].toUpperCase() + (m[2] ? "" : "P");
+}
+
 export function rowText(st: RowStitch[], ws: boolean): string {
-  const label = (x: RowStitch) => {
+  const label = (x: RowStitch) => { const l = label0(x); return (ws && wsIncrease(l)) || l; };
+  const label0 = (x: RowStitch) => {
     if (x.yarn) return "\u0001" + x.name; // 배색: 색 기호로 묶는다
     let nm = x.name.replace(/\s+/g, " ").trim();
     if (/^겉뜨기$/.test(nm) || (!nm && /^[|ㅣ]$/.test(x.sym))) return ws ? "안" : "겉";

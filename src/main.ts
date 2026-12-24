@@ -22,7 +22,7 @@ import { gaugeSummary, openGauge, setShapeAnalyzer } from "./gaugeui";
 import { gridUnits, lengthNow, rowGaugeFor } from "./period";
 import { $, ask, dialog, download, fmtDay, fmtFull, fmtShort, fmtSmart, fmtTime, h, toast } from "./ui";
 import type { Pattern, Row, Yarn } from "./types";
-import { rowText, stitchEdgeX, type RowStitch } from "./symbols";
+import { rowText, stitchEdgeX, wsIncrease, type RowStitch } from "./symbols";
 
 const app = $("#app");
 const view = {
@@ -734,6 +734,19 @@ function symbolTap(p: Pattern, pdf: any, page: number, bmp: any, cv: HTMLElement
       const real = hit.name.trim() === "겉뜨기" ? "안뜨기" : "겉뜨기";
       where2 = `${where} · 차트 기호는 ${hit.name.trim()}(안면이라 반대로)`;
       title = real;
+    }
+    // 안면 단의 늘림: 겉면 모양 M1L은 안면에서 M1LP로 (M1R → M1RP, 반대도)
+    const incCode = (hit.sym || hit.name).match(/^\s*(M1\s*[LR]P?)\b/i)?.[1].replace(/\s/g, "").toUpperCase() || "";
+    const inc = fromLeft ? wsIncrease(incCode) : null;
+    if (inc) {
+      const desc: Record<string, string> = {
+        M1LP: "왼코 늘림_안: 안면에서 안뜨기로 늘리기 (겉면에서 M1L처럼 보여요)",
+        M1RP: "오른코 늘림_안: 안면에서 안뜨기로 늘리기 (겉면에서 M1R처럼 보여요)",
+        M1L: "왼코 늘림_겉: 안면에서 겉뜨기로 늘리기 (겉면에서 M1LP처럼 보여요)",
+        M1R: "오른코 늘림_겉: 안면에서 겉뜨기로 늘리기 (겉면에서 M1RP처럼 보여요)",
+      };
+      title = `${inc}, ${desc[inc]}`;
+      where2 = `${where} · 차트 기호는 ${incCode}(안면이라 ${inc}로)`;
     }
     // 면에 따라 뜨는 법이 다른 기호 ("1단(WS)=안뜨기, 2단(RS)=걸러뜨기"): 이 단 면에 맞는 것만
     const sd = p.secs[p.tab]?.round ? "RS" : sideOf(p, rowObj);

@@ -1221,3 +1221,18 @@ describe("위로 넓어지는 차트 (앞판 어깨)", () => {
     expect(partTitleScore("왼쪽 어깨·앞판", chartCaption(items, c))).toBeGreaterThan(partTitleScore("오른쪽 어깨·앞판", chartCaption(items, c)));
   });
 });
+
+import { wsIncrease, rowText } from "../src/symbols";
+describe("안면 단 늘림", () => {
+  it("M1L ↔ M1LP, M1R ↔ M1RP", () => {
+    expect(wsIncrease("M1L")).toBe("M1LP");
+    expect(wsIncrease("M1RP")).toBe("M1R");
+    expect(wsIncrease("K2tog")).toBeNull();
+  });
+  it("차트 글 풀기: 안면 단은 M1LP로", () => {
+    const st = [{ sym: "M1L", name: "M1L, 왼코 늘림_겉" }, { sym: "|", name: "겉뜨기" }] as any;
+    expect(rowText(st, true)).toContain("M1LP");
+    expect(rowText(st, false)).toContain("M1L");
+    expect(rowText(st, false)).not.toContain("M1LP");
+  });
+});

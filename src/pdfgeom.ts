@@ -172,7 +172,13 @@ function splitByGap(col: Pt[], k = 0): Pt[][] {
  * 코 번호 축: 차트 아래(또는 위)의 숫자 줄("38 34 … 5 1") → 가장 왼쪽·오른쪽 숫자의 가운데 x(pt)와 가장 큰 번호(= 콧수)
  */
 /** n(단)을 주면 그 단에 가까운 쪽(아래·위) 코 번호 줄을 먼저 쓴다: 위로 갈수록 넓어지는 차트(앞판 어깨)는 위 번호가 넓은 단을 다 덮는다 */
-export function stitchAxis(items: TItem[], c: Chart, n?: number): { x0: number; x1: number; max: number; a: number; b: number } | null {
+export function stitchAxis(items: TItem[], c: Chart, n?: number): StitchAxis | null {
+  return stitchAxes(items, c, n)[0] ?? null;
+}
+export type StitchAxis = { x0: number; x1: number; max: number; a: number; b: number };
+/** 아래·위 코 번호 줄을 모두 (n에 가까운 쪽 먼저) */
+export function stitchAxes(items: TItem[], c: Chart, n?: number): StitchAxis[] {
+  const out: StitchAxis[] = [];
   const h = rowH(c);
   const yBot = rowY(c, c.nMin) + h / 2, yTopC = rowY(c, c.nMax) - h / 2;
   const nearAxis = (x: number) => c.axes.some((a) => Math.abs(a - x) < h * 1.2); // 단 번호 줄 바로 옆 마지막 코 번호("22")는 남긴다
@@ -200,9 +206,9 @@ export function stitchAxis(items: TItem[], c: Chart, n?: number): { x0: number; 
     const cell = Math.abs(b);
     if (cell < h * 0.4 || cell > h * 2.5) continue;
     if (pts.some((q) => Math.abs(mx + b * (q.v - mv) - q.x) > cell * 0.4)) continue;
-    return { x0: pts[0].x, x1: pts[pts.length - 1].x, max: Math.max(...pts.map((q) => q.v)), a: mx - b * mv, b }; // x = a + b × 코 번호
+    out.push({ x0: pts[0].x, x1: pts[pts.length - 1].x, max: Math.max(...pts.map((q) => q.v)), a: mx - b * mv, b }); // x = a + b × 코 번호
   }
-  return null;
+  return out;
 }
 
 export function chartFor(charts: Chart[], n: number): Chart | null {

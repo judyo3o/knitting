@@ -1,7 +1,7 @@
 /** 차트에서 누른 칸의 기호 → 기법 이름 (기기에서) */
 import { cellKeyColor, keyRowCells, keyRowRange, NO_STITCH, type Bitmap } from "./chart";
 import { renderPage, renderRegion, textItems, type Pdf } from "./pdf";
-import { rowH, rowY, stitchAxis, type Chart } from "./pdfgeom";
+import { rowH, rowY, stitchAxes, stitchAxis, type Chart } from "./pdfgeom";
 import { rowText, type RowStitch } from "./symbols";
 export { rowText };
 import { boundaries, gridLattice, symbolScore, legendEntries, matchToken, textAt, unreadable, type Box, type LegendEntry } from "./symbols";
@@ -440,7 +440,8 @@ export async function readRow(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, n
   const items = (await textItems(pdf, page)).items;
   // 코 번호 축(차트 아래·위의 "38 … 5 1")이 있으면 그 사이 칸만 코다 — 바깥 칸은 시작 화살표(→ ←) 같은 표시용
   const ax = stitchAxis(items, c, n);
-  const span: [number, number] | null = ax ? [ax.x0, ax.x1] : null;
+  const axs = stitchAxes(items, c, n);
+  const span: [number, number] | null = axs.length ? [Math.min(...axs.map((a) => a.x0)), Math.max(...axs.map((a) => a.x1))] : null;
   const cw = (B[M] - B[0]) / M / S;
   const inSpan = (k: number) => {
     const cx = (B[k] + B[k + 1]) / 2 / S;
@@ -532,8 +533,10 @@ export async function identify(p: Pattern, pdf: Pdf, page: number, bmp: Bitmap, 
     if (cx < range[0] || cx > range[1]) return null; // 내 사이즈 범위 밖
   } else if (ax && rect) {
     // 코 번호 밖 칸: 단 번호 상자·시작 화살표 같은 빈 칸은 코가 아니다. 다만 글자나 그림 기호가 있으면(가장자리 감아코 등) 읽는다
-    const v = vAt((rect.x0 + rect.x1) / 2);
-    if ((v < 1 || v > ax.max) && !outer && !cellHasMark(R, k, items, c.axes)) return null; // outer: 단 읽기에서 늘린 코 자리로 확인한 칸
+    // 아래·위 번호 줄 중 어느 쪽 안에라도 들면 코 (위로 넓어지는 차트의 중간 단)
+    const cxm = (rect.x0 + rect.x1) / 2;
+    const outAll = stitchAxes(items, c, n).every((a) => { const v = Math.round((cxm - a.a) / a.b); return v < 1 || v > a.max; });
+    if (outAll && !outer && !cellHasMark(R, k, items, c.axes)) return null; // outer: 단 읽기에서 늘린 코 자리로 확인한 칸
   }
   if (lat && rect && !cellExists(R, k)) return null; // 이 단에 없는 칸 (경사뜨기로 안 뜨는 곳 등)
   const L = await legendData(p, pdf);
