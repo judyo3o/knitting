@@ -437,7 +437,7 @@ function nowCard(p: Pattern, r: Row) {
   if (r.span) {
     const sp = spanParts(r.t, r.span, r.n);
     const last = r.n === r.span[1];
-    card.append(h("p", { class: "span-note", text: `${r.span[0]}~${r.span[1]}단 공통: ${sp.each}` + (sp.end ? (last ? ` · 이 단을 다 뜨면 → ${sp.end}` : ` · (${r.span[1]}단까지 다 뜬 뒤에 → ${sp.end})`) : "") }));
+    if (sp.each.trim() || sp.end) card.append(h("p", { class: "span-note", text: `${r.span[0]}~${r.span[1]}단 공통: ${sp.each}` + (sp.end ? (last ? ` · 이 단을 다 뜨면 → ${sp.end}` : ` · (${r.span[1]}단까지 다 뜬 뒤에 → ${sp.end})`) : "") }));
   }
   if (r.x) card.append(h("div", { class: "explain" }, h("small", { text: "차트를 읽어 풀어쓴 내용 · 차트와 꼭 대조해 보세요" }), r.x));
   card.append(rowActions(p, r, side, round));
@@ -1062,7 +1062,7 @@ function narrative(p: Pattern, r: Row) {
     const plain = () => {
       body.innerHTML = "";
       for (const n of nar.notes) body.append(linked("p", "instr note", n));
-      if (nar.chunks.length) body.append(chunkBox(p, r, nar.chunks));
+      if (nar.chunks.length) body.append(chunkBox(p, r, nar.chunks, nar.notes.length > 0));
       else if (!nar.notes.length) body.append(h("p", { class: "instr", text: "(서술 없음)" }));
     };
     body.append(h("div", { class: "gen", text: "차트 위 고무단 가이드 라인을 읽는 중…" }));
@@ -1115,7 +1115,7 @@ function narrative(p: Pattern, r: Row) {
     if (!nar.notes.length) wrap.append(h("p", { class: "instr", text: "(서술 없음)" }));
     return wrap;
   }
-  wrap.append(chunkBox(p, r, nar.chunks));
+  wrap.append(chunkBox(p, r, nar.chunks, nar.notes.length > 0));
   cableCheck(p, r, wrap);
   return wrap;
 }
@@ -1181,7 +1181,7 @@ function inkOn(hex: string): string {
 }
 
 /** 서술 묶음 버튼 (누른 묶음까지 뜬 것으로 저장) + 진행 정보 */
-function chunkBox(p: Pattern, r: Row, chunks: string[]) {
+function chunkBox(p: Pattern, r: Row, chunks: string[], label = false) {
   const k = key(r.s, r.n);
   const wrap = h("div", { style: "display:flex;flex-direction:column;gap:6px" });
   const prog = p.part[k] && p.part[k].i < chunks.length ? p.part[k] : undefined;
@@ -1211,6 +1211,7 @@ function chunkBox(p: Pattern, r: Row, chunks: string[]) {
     };
     box.append(b);
   });
+  if (label) wrap.append(h("div", { class: "chunks-label", text: "이 단에서 뜨는 코" }));
   wrap.append(box);
   if (prog) {
     const st = stitchesThrough(chunks, prog.i);
