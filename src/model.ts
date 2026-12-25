@@ -346,6 +346,8 @@ export function normalize(p: Partial<Pattern> & { id: string }): Pattern {
   for (const k of ["secs", "pos", "done", "fin", "part", "draw", "rep"] as const) if (!out[k] || typeof out[k] !== "object") (out as any)[k] = {};
   if (!Array.isArray(out.log)) out.log = [];
   if (!Array.isArray(out.rows)) out.rows = [];
+  // 코줍기 표시가 남은 1단인데 서술에 뜨는 코(안7, 겉1…)가 있으면 코줍기 단이 아니다 (줍기는 준비, 1단부터 뜸)
+  for (const r of out.rows) if (r.castOn && /(?:^|[\s,(])(?:겉|안)\s*\d|\b[kp]\d\b|겉뜨기\s*\d|안뜨기\s*\d/im.test(r.t || "")) delete r.castOn;
   if (!Array.isArray(out.readPages)) out.readPages = [];
   if (!Array.isArray(out.colors)) out.colors = [];
   if (!Array.isArray(out.gauges)) out.gauges = [];

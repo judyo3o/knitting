@@ -1242,3 +1242,15 @@ describe("걸러뜨기 이름", () => {
     expect(rowText([{ sym: "", name: "Sl [Slip] : 실을 뒤에 두고 안뜨기 방향으로 걸러뜨기" }] as any, false)).toBe("sl1 wyib");
   });
 });
+
+import { normalize } from "../src/model";
+describe("코줍기 표시 정리", () => {
+  it("1단 서술에 뜨는 코가 있으면 castOn을 지운다", () => {
+    const p = normalize({ id: "x", rows: [
+      { s: "A", n: 1, t: "준비: 23코 줍기\n안7, 겉1, 안8", st: null, side: "WS", pg: null, ch: null, span: null, castOn: true },
+      { s: "B", n: 1, t: "감아코로 60코 잡기", st: null, side: null, pg: null, ch: null, span: null, castOn: true },
+    ] } as any);
+    expect(p.rows[0].castOn).toBeUndefined();
+    expect(p.rows[1].castOn).toBe(true);
+  });
+});
