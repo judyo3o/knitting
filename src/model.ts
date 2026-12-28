@@ -897,7 +897,8 @@ const PROGRESS_KEYS = ["pos", "done", "fin", "part", "log", "work", "tab"] as co
 export function reconcile(local: Pattern, remote: Pattern): { pattern: Pattern; push: boolean } {
   if ((remote.rev || 0) > (local.rev || 0)) {
     const merged: Pattern = { ...remote };
-    for (const k of PROGRESS_KEYS) (merged as any)[k] = (local as any)[k];
+    // 진행은 더 나중에 바뀐 쪽 것: 오래 안 연 기기가 새 도안 내용을 받으면서 옛 진행으로 덮지 않게
+    if ((local.updatedAt || 0) >= (remote.updatedAt || 0)) for (const k of PROGRESS_KEYS) (merged as any)[k] = (local as any)[k];
     // 진행이 없던 쪽 기록은 살리고, 도안 내용이 바뀌어 없어진 파트·단은 그대로 둬도 무해
     if (!Object.keys(local.done || {}).length && Object.keys(remote.done || {}).length) for (const k of PROGRESS_KEYS) (merged as any)[k] = (remote as any)[k];
     if (!partRows(merged, merged.tab).length) merged.tab = remote.tab;

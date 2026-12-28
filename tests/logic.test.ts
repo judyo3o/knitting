@@ -833,6 +833,11 @@ it("기기 사본과 저장소 도안 맞추기 (예전 사본이 새 도안을 
   expect(r.pattern.rows[0].t).toBe("new");
   expect(r.pattern.done).toEqual({ "A#1": 150 });
   expect(r.push).toBe(true);
+  // 오래 안 연 기기(진행이 옛것)가 새 도안을 받으면: 진행도 저장소 것
+  const stale = mk(1, 50, "old"); stale.done = { "A#1": 40 }; stale.pos = { A: 1 };
+  const fresh = mk(2, 300, "new"); fresh.done = { "A#1": 40, "A#2": 250 } as any; fresh.pos = { A: 3 };
+  r = reconcile(stale, fresh);
+  expect(r.pattern.rows[0].t).toBe("new"); expect(r.pattern.pos).toEqual({ A: 3 });
   // 저장소가 더 최근(같은 rev): 받기만
   r = reconcile(mk(1, 100, "a"), mk(1, 200, "b"));
   expect(r.pattern.rows[0].t).toBe("b"); expect(r.push).toBe(false);
