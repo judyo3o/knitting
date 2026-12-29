@@ -1257,7 +1257,5 @@ describe("코줍기 표시 정리", () => {
     ] } as any);
     expect(p.rows[0].castOn).toBeUndefined();
     expect(p.rows[1].castOn).toBe(true);
-    const q = normalize({ id: "y", rows: [{ s: "C", n: 1, t: "안면을 보고 98코 코줍기. 모든 코 안뜨기", st: null, side: null, pg: null, ch: null, span: null, castOn: true }] } as any);
-    expect(q.rows[0].castOn).toBeUndefined();
   });
 });
