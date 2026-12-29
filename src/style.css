@@ -537,5 +537,9 @@ body.peeking #nextBtn { background: var(--lav-l); color: var(--lav-ink); border-
 .pv-yarn i{font-style:normal;display:inline-block;padding:0 5px;margin-right:3px;border-radius:6px;border:1px solid rgba(0,0,0,.15);line-height:1.35}
 
 .chart-refs{display:flex;flex-direction:column;gap:8px}
-.chart-ref{display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:8px;cursor:zoom-in;text-align:left}
-.chart-ref canvas{width:100%;height:auto;background:#fff;border-radius:6px}
+.chart-ref{display:flex;flex-direction:column;gap:6px;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:8px}
+.chart-ref-view{overflow:auto;max-height:70vh;border-radius:6px;background:#fff;-webkit-overflow-scrolling:touch}
+.chart-ref-view canvas{display:block;width:100%;height:auto;max-width:none}
+.chart-ref-bar{display:flex;gap:6px;align-items:center}
+.chart-ref-bar .btn{min-width:44px}
+.chart-ref-pct{min-width:3.2em;text-align:center}

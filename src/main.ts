@@ -1181,25 +1181,48 @@ function inkOn(hex: string): string {
   return 0.299 * r + 0.587 * g + 0.114 * bl > 150 ? "#2B2420" : "#FFFFFF";
 }
 
-/** 이 단에서 함께 볼 차트 부분: 쪽의 일부를 잘라 보여 주고, 누르면 그 쪽 원본 */
+/** 이 단에서 함께 볼 차트 부분: 쪽의 일부를 잘라 보여 주고, 각각 크게·작게 볼 수 있다 */
+const refZoom = new Map<string, number>();
 function chartRefs(p: Pattern, refs: ChartRef[]) {
   const wrap = h("div", { class: "chart-refs" }, h("div", { class: "chunks-label", text: "볼 차트" }));
   for (const ref of refs) {
-    const fig = h("button", { class: "chart-ref", type: "button", "aria-label": `${ref.label} · 차트 p${ref.pg} 원본 보기`, on: { click: () => openViewer(p, ref.pg) } },
-      h("span", { class: "gen", text: `${ref.label} · p${ref.pg}` }));
-    wrap.append(fig);
+    const zk = `${p.id}:${ref.pg}:${ref.box.join(",")}`;
+    const view = h("div", { class: "chart-ref-view" });
+    const label = h("span", { class: "gen", text: `${ref.label} · p${ref.pg}` });
+    const pct = h("span", { class: "gen chart-ref-pct" });
+    let canvas: HTMLCanvasElement | null = null;
+    const apply = () => {
+      const z = refZoom.get(zk) || 1;
+      pct.textContent = `${Math.round(z * 100)}%`;
+      if (canvas) canvas.style.width = `${z * 100}%`;
+    };
+    const zoom = (d: number) => {
+      const z = Math.min(4, Math.max(1, Math.round(((refZoom.get(zk) || 1) + d) * 2) / 2));
+      const old = refZoom.get(zk) || 1;
+      // 보던 가운데를 유지
+      const cx = (view.scrollLeft + view.clientWidth / 2) / Math.max(1, view.scrollWidth);
+      const cy = (view.scrollTop + view.clientHeight / 2) / Math.max(1, view.scrollHeight);
+      refZoom.set(zk, z); apply();
+      if (z !== old) requestAnimationFrame(() => { view.scrollLeft = cx * view.scrollWidth - view.clientWidth / 2; view.scrollTop = cy * view.scrollHeight - view.clientHeight / 2; });
+    };
+    const bar = h("div", { class: "chart-ref-bar" },
+      h("button", { class: "btn ghost", type: "button", text: "−", "aria-label": `${ref.label} 작게`, on: { click: () => zoom(-0.5) } }),
+      pct,
+      h("button", { class: "btn ghost", type: "button", text: "+", "aria-label": `${ref.label} 크게`, on: { click: () => zoom(0.5) } }),
+      h("button", { class: "btn ghost", type: "button", text: `p${ref.pg} 원본`, on: { click: () => openViewer(p, ref.pg) } }));
+    wrap.append(h("div", { class: "chart-ref" }, label, view, bar));
+    apply();
     (async () => {
       const pdf = await pdfOf(p);
       if (!pdf) throw new Error("no pdf");
       const [x0, y0, x1, y1] = ref.box;
-      const sc = 3;
-      const band = await renderRegion(pdf, ref.pg, sc, y0, y1);
+      const band = await renderRegion(pdf, ref.pg, 6, y0, y1); // 크게 볼 때도 또렷하게 (큰 쪽은 renderRegion이 알아서 줄임)
       const k = band.width / (await pageSize(pdf, ref.pg)).w;
       const c = document.createElement("canvas");
       c.width = Math.round((x1 - x0) * k); c.height = band.height;
       c.getContext("2d")!.drawImage(band, Math.round(x0 * k), 0, c.width, c.height, 0, 0, c.width, c.height);
-      fig.append(c);
-    })().catch(() => fig.append(h("span", { class: "gen", text: "차트를 그리지 못했어요. 눌러서 원본을 보세요." })));
+      canvas = c; view.append(c); apply();
+    })().catch(() => view.append(h("span", { class: "gen", text: "차트를 그리지 못했어요. 원본 버튼으로 보세요." })));
   }
   return wrap;
 }
