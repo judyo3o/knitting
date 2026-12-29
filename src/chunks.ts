@@ -118,9 +118,13 @@ function expandRepeat(p0: string, total: number | null = null): string[] {
  * 나머지 문장("…마커를 걸어줍니다", "차트를 따라 진행")은 안내로 따로 보여 준다.
  * 코 지시 사이의 " / "는 마커 자리라 "마커" 묶음으로 남긴다.
  */
+/** 단 전체를 한 가지로 뜨는 짧은 지시 */
+const SIMPLE_ROW = /^(?:모든\s*코|끝까지)\s*(?:를\s*)?(?:겉뜨기|안뜨기)\s*(?:\([^)]*\))?$/;
+
 export function splitNarrative(text: string, total: number | null = null): { notes: string[]; chunks: string[] } {
   const known = (x: string) => countChunk(x) != null || ST_MARK.test(x) || repEndUnit(x) != null;
   const isStitchLine = (l: string) => {
+    if (SIMPLE_ROW.test(l.trim())) return true; // "모든 코 안뜨기 (98코)" 한 줄도 코 지시 (준비 설명과 같이 있을 때)
     const parts = splitTop(l.replace(/\s\/\s/g, ", "));
     const ok = parts.filter(known).length;
     return parts.length >= 2 ? ok / parts.length >= 0.6 : parts.length === 1 && /[\[(（【]/.test(parts[0]) && known(parts[0]); // "[…] 4번 반복" 한 덩어리 줄도

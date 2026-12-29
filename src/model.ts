@@ -99,6 +99,12 @@ export const CAST_ON_ROW1 = /코\s*잡기(?:가|는)?\s*1\s*단|기초코(?:가|
 /** "2단 안면부터", "2단(WS)부터", "row 2 (WS)" → 그 단의 면 */
 const START_SIDE = /(\d{1,3})\s*단\s*(?:은|는|이|가)?\s*\(?\s*(안면|겉면|WS|RS)\s*\)?\s*(?:부터|에서|으로)?|(?:row|rnd)\s*(\d{1,3})\s*\(?\s*(WS|RS)\b/i;
 
+/** "준비: …코줍기" 줄 다음에 그 단에서 뜨는 지시("모든 코 안뜨기")가 있으면 줍기는 준비이고 이 단은 뜨는 1단이다 */
+export function prepThenKnit(t: string): boolean {
+  const ls = (t || "").split("\n").map((l) => l.trim()).filter(Boolean);
+  return /^준비/.test(ls[0] || "") && ls.slice(1).some((l) => /^(?:모든\s*코|끝까지)\s*(?:를\s*)?(?:겉뜨기|안뜨기)|(?:^|[\s,(])(?:겉|안)\s*\d|\b[kp]\d\b|차트대로/i.test(l));
+}
+
 /** 파트 서술에서 코잡기 단·시작 면을 읽어 표시한다 (차트의 ← → 방향과 같게) */
 export function markStart(list: Row[]) {
   const first = list[0];
@@ -106,7 +112,7 @@ export function markStart(list: Row[]) {
   const text = list.slice(0, 3).map((r) => r.t).join(" ");
   if (first.n === 1 && CAST_ON_ROW1.test(text)) first.castOn = true;
   // 코줍기로 시작하는 파트: 1단 서술이 코줍기뿐(코 지시 없음)이면 코줍기 자체가 1단 (차트 1단도 코줍기 표시)
-  if (first.n === 1 && /코를?\s*줍|코\s*줍기|주워|감아\s*코|pick\s*up|cast\s*on/i.test(first.t) && !/(?:겉|안)\s*\d|\b[kp]\d|겉뜨기\s*\d|안뜨기\s*\d/i.test(first.t)) first.castOn = true;
+  if (first.n === 1 && /코를?\s*줍|코\s*줍기|주워|감아\s*코|pick\s*up|cast\s*on/i.test(first.t) && !/(?:겉|안)\s*\d|\b[kp]\d|겉뜨기\s*\d|안뜨기\s*\d/i.test(first.t) && !prepThenKnit(first.t)) first.castOn = true;
   const m = text.match(START_SIDE);
   if (m) {
     const n = +(m[1] || m[3]);
@@ -347,7 +353,7 @@ export function normalize(p: Partial<Pattern> & { id: string }): Pattern {
   if (!Array.isArray(out.log)) out.log = [];
   if (!Array.isArray(out.rows)) out.rows = [];
   // 코줍기 표시가 남은 1단인데 서술에 뜨는 코(안7, 겉1…)가 있으면 코줍기 단이 아니다 (줍기는 준비, 1단부터 뜸)
-  for (const r of out.rows) if (r.castOn && /(?:^|[\s,(])(?:겉|안)\s*\d|\b[kp]\d\b|겉뜨기\s*\d|안뜨기\s*\d/im.test(r.t || "")) delete r.castOn;
+  for (const r of out.rows) if (r.castOn && (/(?:^|[\s,(])(?:겉|안)\s*\d|\b[kp]\d\b|겉뜨기\s*\d|안뜨기\s*\d/im.test(r.t || "") || prepThenKnit(r.t || ""))) delete r.castOn;
   if (!Array.isArray(out.readPages)) out.readPages = [];
   if (!Array.isArray(out.colors)) out.colors = [];
   if (!Array.isArray(out.gauges)) out.gauges = [];

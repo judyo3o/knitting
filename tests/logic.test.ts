@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { expand, mergeSections, newPattern, stepNext, stepPrev, currentRow, sideOf, directionText, partProgress, colorsInText, mergeYarns } from "../src/model";
-import { chunksOf, countChunk, stitchesThrough } from "../src/chunks";
+import { chunksOf, countChunk, stitchesThrough, splitNarrative } from "../src/chunks";
 import { localParse, needsClaude, parseRange, toRanges } from "../src/parse";
 import { autoPick, pageInfo, findCharts, chartFor, rowY, findLegend, type TItem } from "../src/pdfgeom";
 import { newDrawing, setCell, fillRow, describeRow, rowColors, resize, dominantColors, nearest } from "../src/drawing";
@@ -1258,4 +1258,21 @@ describe("코줍기 표시 정리", () => {
     expect(p.rows[0].castOn).toBeUndefined();
     expect(p.rows[1].castOn).toBe(true);
   });
+});
+
+it("준비 설명과 '모든 코 안뜨기' 한 줄이 같이 있으면 안뜨기는 코 지시로", () => {
+  const r = splitNarrative("준비 (단수에 세지 않음): 98코 코줍기\n모든 코 안뜨기 (98코)");
+  expect(r.notes).toEqual(["준비 (단수에 세지 않음): 98코 코줍기"]);
+  expect(r.chunks).toEqual(["모든 코 안뜨기 (98코)"]);
+});
+
+it("'준비: 코줍기' 다음 줄에 뜨는 지시가 있으면 코줍기 단으로 보지 않는다 (없으면 그대로 코줍기 단)", () => {
+  const p = normalize({ id: "z", rows: [
+    { s: "B", n: 1, t: "준비 (단수에 세지 않음): 98코 코줍기\n모든 코 안뜨기 (98코)", st: null, side: null, pg: null, ch: null, span: null, castOn: true },
+    { s: "B", n: 2, t: "끝까지 겉뜨기", st: null, side: null, pg: null, ch: null, span: null },
+    { s: "A", n: 1, t: "98코 코줍기. 모든 코 안뜨기", st: null, side: null, pg: null, ch: null, span: null },
+    { s: "A", n: 2, t: "끝까지 겉뜨기", st: null, side: null, pg: null, ch: null, span: null },
+  ] } as any);
+  expect(p.rows[0].castOn).toBeFalsy();
+  expect(p.rows[2].castOn).toBe(true);
 });
