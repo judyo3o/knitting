@@ -888,7 +888,7 @@ async function bmpForSize(p: Pattern, pdf: any, page: number, bmp: any, part = "
 }
 
 /** 차트 창 아래 손잡이: 위아래로 끌어 창 높이를 바꾼다 (두 번 누르면 기본 높이) */
-function chartResizer(cv: HTMLElement) {
+function chartResizer(cv: HTMLElement, save?: (hh: number) => void) {
   const hd = h("div", { class: "chart-resize", role: "separator", "aria-orientation": "horizontal", "aria-label": "차트 창 높이 조절 (끌기, 두 번 누르면 기본)", title: "끌어서 차트 창 높이 조절 · 두 번 누르면 기본" }, h("span"));
   let y0 = 0, h0 = 0;
   const move = (e: PointerEvent) => {
@@ -900,6 +900,7 @@ function chartResizer(cv: HTMLElement) {
     hd.classList.remove("on");
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    if (save) { save(Math.round(cv.clientHeight)); return; }
     view.chartH = Math.round(cv.clientHeight);
     saveView();
   };
@@ -910,7 +911,7 @@ function chartResizer(cv: HTMLElement) {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   });
-  hd.addEventListener("dblclick", () => { view.chartH = 0; saveView(); cv.style.height = ""; cv.style.maxHeight = ""; });
+  hd.addEventListener("dblclick", () => { if (save) save(0); else { view.chartH = 0; saveView(); } cv.style.height = ""; cv.style.maxHeight = ""; });
   return hd;
 }
 
@@ -1182,7 +1183,7 @@ function inkOn(hex: string): string {
 }
 
 /** 이 단에서 함께 볼 차트 부분: 쪽의 일부를 잘라 보여 주고, 각각 크게·작게 볼 수 있다 */
-const refZoom = new Map<string, number>();
+const refZoom = new Map<string, number>(), refH = new Map<string, number>();
 function chartRefs(p: Pattern, refs: ChartRef[]) {
   const wrap = h("div", { class: "chart-refs" }, h("div", { class: "chunks-label", text: "볼 차트" }));
   for (const ref of refs) {
@@ -1210,7 +1211,9 @@ function chartRefs(p: Pattern, refs: ChartRef[]) {
       pct,
       h("button", { class: "btn ghost", type: "button", text: "+", "aria-label": `${ref.label} 크게`, on: { click: () => zoom(0.5) } }),
       h("button", { class: "btn ghost", type: "button", text: `p${ref.pg} 원본`, on: { click: () => openViewer(p, ref.pg) } }));
-    wrap.append(h("div", { class: "chart-ref" }, label, view, bar));
+    const hk = refH.get(zk);
+    if (hk) { view.style.height = hk + "px"; view.style.maxHeight = "none"; }
+    wrap.append(h("div", { class: "chart-ref" }, label, view, chartResizer(view, (hh) => { if (hh) refH.set(zk, hh); else refH.delete(zk); }), bar));
     apply();
     (async () => {
       const pdf = await pdfOf(p);
