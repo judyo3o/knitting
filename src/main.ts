@@ -10,7 +10,7 @@ import { getCell, hexToRgb, longestFloat, rowColors } from "./drawing";
 import {
   applyDrawing, colorsInText, currentRow, currentTab, directionText, jumpTo, key, lastWorked, partNames, partProgress, partRows, partStitches, spanParts, rowNarrative, averagePace, estimateFor, remainingFor, patternPace, stitchesOnNeedle, finishText, etaText, continuousKnitMs, castLabel, flexibleRow, addRowAfter, removeRow, workIn, workStart, workStop, sideOf, sideMeaning, stepNext, stepPrev, resetPart, markBefore, rewindTo, EARLIER, repOf, repRowText, isSkipped, inExtraPass, upcomingRow, fmtDur,
 } from "./model";
-import { blobB64, canvasBlob, coverPhoto, renderRegion, textItems } from "./pdf";
+import { blobB64, canvasBlob, coverPhoto, pageSize, renderRegion, textItems } from "./pdf";
 import type { Guide } from "./symbolid";
 import { chartCaption, chartFor, chartsForSize, chartTitle, chartTitleCount, findCharts, findLegend, LEGEND_RE, partTitleScore, rowH, rowY, sizeRange, stitchAxis, type Chart } from "./pdfgeom";
 import { explainCheck, explainDraft, explainHead } from "./prompts";
@@ -21,7 +21,7 @@ import { openEditor, type DrawSize } from "./drawui";
 import { gaugeSummary, openGauge, setShapeAnalyzer } from "./gaugeui";
 import { gridUnits, lengthNow, rowGaugeFor } from "./period";
 import { $, ask, dialog, download, fmtDay, fmtFull, fmtShort, fmtSmart, fmtTime, h, toast } from "./ui";
-import type { Pattern, Row, Yarn } from "./types";
+import type { ChartRef, Pattern, Row, Yarn } from "./types";
 import { rowText, stitchEdgeX, wsIncrease, type RowStitch } from "./symbols";
 
 const app = $("#app");
@@ -439,6 +439,7 @@ function nowCard(p: Pattern, r: Row) {
     const last = r.n === r.span[1];
     if (sp.each.trim() || sp.end) card.append(h("p", { class: "span-note", text: `${r.span[0]}~${r.span[1]}단 공통: ${sp.each}` + (sp.end ? (last ? ` · 이 단을 다 뜨면 → ${sp.end}` : ` · (${r.span[1]}단까지 다 뜬 뒤에 → ${sp.end})`) : "") }));
   }
+  if (r.refs?.length && p.src === "pdf") card.append(chartRefs(p, r.refs));
   if (r.x) card.append(h("div", { class: "explain" }, h("small", { text: "차트를 읽어 풀어쓴 내용 · 차트와 꼭 대조해 보세요" }), r.x));
   card.append(rowActions(p, r, side, round));
   const pr = partProgress(p, s);
@@ -1178,6 +1179,29 @@ function inkOn(hex: string): string {
   if (!m) return "inherit";
   const v = parseInt(m[1], 16), r = v >> 16, g = (v >> 8) & 255, bl = v & 255;
   return 0.299 * r + 0.587 * g + 0.114 * bl > 150 ? "#2B2420" : "#FFFFFF";
+}
+
+/** 이 단에서 함께 볼 차트 부분: 쪽의 일부를 잘라 보여 주고, 누르면 그 쪽 원본 */
+function chartRefs(p: Pattern, refs: ChartRef[]) {
+  const wrap = h("div", { class: "chart-refs" }, h("div", { class: "chunks-label", text: "볼 차트" }));
+  for (const ref of refs) {
+    const fig = h("button", { class: "chart-ref", type: "button", "aria-label": `${ref.label} · 차트 p${ref.pg} 원본 보기`, on: { click: () => openViewer(p, ref.pg) } },
+      h("span", { class: "gen", text: `${ref.label} · p${ref.pg}` }));
+    wrap.append(fig);
+    (async () => {
+      const pdf = await pdfOf(p);
+      if (!pdf) throw new Error("no pdf");
+      const [x0, y0, x1, y1] = ref.box;
+      const sc = 3;
+      const band = await renderRegion(pdf, ref.pg, sc, y0, y1);
+      const k = band.width / (await pageSize(pdf, ref.pg)).w;
+      const c = document.createElement("canvas");
+      c.width = Math.round((x1 - x0) * k); c.height = band.height;
+      c.getContext("2d")!.drawImage(band, Math.round(x0 * k), 0, c.width, c.height, 0, 0, c.width, c.height);
+      fig.append(c);
+    })().catch(() => fig.append(h("span", { class: "gen", text: "차트를 그리지 못했어요. 눌러서 원본을 보세요." })));
+  }
+  return wrap;
 }
 
 /** 서술 묶음 버튼 (누른 묶음까지 뜬 것으로 저장) + 진행 정보 */

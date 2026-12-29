@@ -16,8 +16,12 @@ export type Row = {
   lnFrom?: number; // 길이로 푼 단: 원래 한 단이던 번호
   ed?: boolean; // 서술을 바꾼 단 (차트와 달라서 바뀐 서술로 차트를 그려 보여 준다)
   cn?: number; // 차트에서 이 단으로 볼 차트 단 번호 (없으면 n) — 단을 끼워 넣어 번호가 밀린 경우
+  refs?: ChartRef[]; // 이 단에서 함께 볼 차트 부분 (코줍기 위치 등): 쪽과 잘라 볼 영역
   ln?: string; // 길이로 정한 반복("for 2\" [5 cm]")을 게이지로 단 수로 푼 단: 그 안내
 };
+
+/** 단 카드에 잘라 보여 줄 PDF 영역 (PDF 포인트 단위, 왼쪽 위 기준) */
+export type ChartRef = { pg: number; label: string; box: [number, number, number, number] };
 
 /** 배색 도안의 색 (도안 표기 그대로) */
 export type Yarn = { code: string; name: string | null; hex: string | null; chartHex?: string | null }; // chartHex: 도안 차트에 칠해진 색 (내 실 색과 다르게 뜰 때 차트 읽기용)

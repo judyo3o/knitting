@@ -535,3 +535,7 @@ body.peeking #nextBtn { background: var(--lav-l); color: var(--lav-ink); border-
 .narr-note{color:#5B3FA0}
 
 .pv-yarn i{font-style:normal;display:inline-block;padding:0 5px;margin-right:3px;border-radius:6px;border:1px solid rgba(0,0,0,.15);line-height:1.35}
+
+.chart-refs{display:flex;flex-direction:column;gap:8px}
+.chart-ref{display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:8px;cursor:zoom-in;text-align:left}
+.chart-ref canvas{width:100%;height:auto;background:#fff;border-radius:6px}
