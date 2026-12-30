@@ -1300,3 +1300,25 @@ it("마커는 묶음에서 떼어 타원 밖 글자로 (splitMarks)", async () =
   expect(splitMarks("PM · 겉2")).toEqual({ lead: ["PM"], core: "겉2", tail: [] });
   expect(splitMarks("겉2")).toEqual({ lead: [], core: "겉2", tail: [] });
 });
+
+it("색 바꾸기: 모든 단에서 / 이 단만", async () => {
+  const { recolorYarnEverywhere, recolorYarnInRow, renameColorInText } = await import("../src/model");
+  expect(renameColorInText("MC로 겉2, MC는 자르기", "MC", "황토색")).toBe("황토색으로 겉2, 황토색은 자르기");
+  expect(renameColorInText("황토색으로 겉2", "황토색", "노랑")).toBe("노랑으로 겉2");
+  const mk = () => ({ colors: [{ code: "황토색", name: null, hex: "#c8923a" }, { code: "하얀색", name: null, hex: "#ffffff" }], info: "황토색 175yd",
+    rows: [{ s: "몸통", n: 1, t: "황토색으로 겉2", co: ["황토색"] }, { s: "몸통", n: 2, t: "황토색으로 안2", co: ["황토색"] }] }) as any;
+  const a = mk();
+  recolorYarnEverywhere(a, "황토색", "겨자색", "#d4a017");
+  expect(a.rows.map((r: any) => r.t)).toEqual(["겨자색으로 겉2", "겨자색으로 안2"]);
+  expect(a.rows[1].co).toEqual(["겨자색"]);
+  expect(a.colors[0]).toMatchObject({ code: "겨자색", hex: "#d4a017", chartHex: "#c8923a" });
+  expect(a.info).toBe("겨자색 175yd");
+  const b = mk();
+  recolorYarnInRow(b, b.rows[0], "황토색", "하얀색", null);
+  expect(b.rows[0]).toMatchObject({ t: "하얀색으로 겉2", co: ["하얀색"] });
+  expect(b.rows[1]).toMatchObject({ t: "황토색으로 안2", co: ["황토색"] });
+  const c = mk();
+  recolorYarnInRow(c, c.rows[1], "황토색", "분홍색", "#ff99aa");
+  expect(c.colors.map((y: any) => y.code)).toEqual(["황토색", "하얀색", "분홍색"]);
+  expect(c.rows[1].co).toEqual(["분홍색"]);
+});

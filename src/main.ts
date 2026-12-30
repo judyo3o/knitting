@@ -8,7 +8,7 @@ import { cellKeyColor, chartBitmap, chartKey, clearBitmaps, splitChartByGap, lab
 import { getFile, putFile } from "./db";
 import { getCell, hexToRgb, longestFloat, rowColors } from "./drawing";
 import {
-  applyDrawing, colorsInText, currentRow, currentTab, directionText, jumpTo, key, lastWorked, partNames, partProgress, partRows, partStitches, spanParts, rowNarrative, averagePace, estimateFor, remainingFor, patternPace, stitchesOnNeedle, finishText, etaText, continuousKnitMs, castLabel, flexibleRow, addRowAfter, removeRow, workIn, workStart, workStop, sideOf, sideMeaning, stepNext, stepPrev, resetPart, markBefore, rewindTo, EARLIER, repOf, repRowText, isSkipped, inExtraPass, upcomingRow, fmtDur,
+  applyDrawing, colorsInText, currentRow, currentTab, directionText, jumpTo, key, lastWorked, partNames, partProgress, partRows, partStitches, spanParts, rowNarrative, averagePace, estimateFor, remainingFor, patternPace, stitchesOnNeedle, finishText, etaText, continuousKnitMs, castLabel, flexibleRow, addRowAfter, removeRow, workIn, workStart, workStop, sideOf, sideMeaning, stepNext, stepPrev, resetPart, markBefore, rewindTo, EARLIER, repOf, repRowText, isSkipped, inExtraPass, upcomingRow, fmtDur, recolorYarnEverywhere, recolorYarnInRow,
 } from "./model";
 import { blobB64, canvasBlob, coverPhoto, pageSize, renderRegion, textItems } from "./pdf";
 import type { Guide } from "./symbolid";
@@ -454,7 +454,9 @@ function fillYarns(p: Pattern, r: Row, box: HTMLElement) {
   for (const code of codes) {
     const i = p.colors.findIndex((y) => y.code === code);
     const y = p.colors[i];
-    box.append(h("span", { class: "yarn", title: y?.name || code }, h("i", { style: { background: yarnHex(y, Math.max(0, i)) } }), code + (y?.name ? " " + y.name : "")));
+    const chip = h("button", { class: "yarn", type: "button", title: (y?.name ? y.name + " — " : "") + "눌러서 색 바꾸기" }, h("i", { style: { background: yarnHex(y, Math.max(0, i)) } }), code + (y?.name ? " " + y.name : ""));
+    chip.onclick = () => yarnEditor(p, r, code, box);
+    box.append(chip);
   }
   const d = p.draw[r.s];
   if (d) {
@@ -462,6 +464,40 @@ function fillYarns(p: Pattern, r: Row, box: HTMLElement) {
     if (f && f.len >= 6) box.append(h("span", { class: "float-warn", text: `긴 플로트 ${f.len}코 (${p.colors[f.color]?.code || "색"}) — 중간에 실 걸기` }));
   }
   if (codes.length) box.prepend(h("span", { class: "gen", text: "이 단 색" }));
+}
+
+/** 이 단 색 칩을 눌렀을 때: 이름·색을 고르고 '모든 단에서' 또는 '이 단만' 바꾼다 */
+function yarnEditor(p: Pattern, r: Row, code: string, box: HTMLElement) {
+  box.querySelector(".yarn-edit")?.remove();
+  const i = p.colors.findIndex((y) => y.code === code), y = p.colors[i];
+  const name = h("input", { type: "text", value: code, "aria-label": "색 이름", class: "yarn-name" }) as HTMLInputElement;
+  const col = h("input", { type: "color", value: yarnHex(y, Math.max(0, i)), "aria-label": "색" }) as HTMLInputElement;
+  // 이미 있는 다른 실을 눌러 고를 수 있게
+  const others = p.colors.filter((c) => c.code !== code).map((c, k) => {
+    const b = h("button", { class: "yarn", type: "button" }, h("i", { style: { background: yarnHex(c, k) } }), c.code);
+    b.onclick = () => { name.value = c.code; col.value = yarnHex(c, p.colors.indexOf(c)); };
+    return b;
+  });
+  const done = (fn: () => void) => {
+    try { fn(); } catch (e) { toast((e as Error).message, 3000); return; }
+    commit(p); render();
+  };
+  const hexOf = () => (col.value && col.value.toLowerCase() !== (y?.hex || "").toLowerCase() ? col.value : null);
+  const all = h("button", { type: "button", class: "btn primary", text: "모든 단에서 바꾸기" });
+  all.onclick = () => {
+    if (p.colors.some((c) => c.code === name.value.trim() && c.code !== code)) { toast("이미 있는 색이에요. 이 단만 바꾸기를 눌러 주세요", 3000); return; }
+    done(() => recolorYarnEverywhere(p, code, name.value, hexOf()));
+  };
+  const one = h("button", { type: "button", class: "btn", text: "이 단만 바꾸기" });
+  one.onclick = () => done(() => recolorYarnInRow(p, r, code, name.value, hexOf()));
+  const cancel = h("button", { type: "button", class: "btn ghost", text: "닫기" });
+  const ed = h("div", { class: "yarn-edit" },
+    h("div", { class: "yarn-edit-row" }, col, name),
+    others.length ? h("div", { class: "yarn-edit-row" }, h("span", { class: "gen", text: "다른 실로:" }), ...others) : null,
+    h("div", { class: "yarn-edit-row" }, all, one, cancel));
+  cancel.onclick = () => ed.remove();
+  box.append(ed);
+  name.focus();
 }
 
 /* ---------------- 차트 영역 ---------------- */
@@ -1237,7 +1273,8 @@ function chunkBox(p: Pattern, r: Row, chunks: string[], label = false) {
   const prog = p.part[k] && p.part[k].i < chunks.length ? p.part[k] : undefined;
   const at = prog ? prog.i : -1;
   const box = h("div", { class: "chunks", role: "list" });
-  const markText = (ws: string[]) => h("span", { class: "chunk-mark", text: ws.join(" · ") });
+  const MARK_KO: Record<string, string> = { pm: "마커 걸기", sm: "마커 옮기기", rm: "마커 빼기" };
+  const markText = (ws: string[]) => h("span", { class: "chunk-mark", title: ws.join(" · "), text: ws.map((w) => MARK_KO[w.toLowerCase()] || w).join(" · ") });
   chunks.forEach((c0, i) => {
     // PM·SM 같은 마커는 코가 아니라서 타원(누르는 칸) 밖에 글자로만 쓴다
     const mk = splitMarks(c0), c = mk.core;

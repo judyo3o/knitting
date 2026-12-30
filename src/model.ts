@@ -977,3 +977,52 @@ export function suggestReps(p: Pattern): { s: string; from: number; to: number; 
 }
 
 export { sideMeaning } from "./symbols";
+
+/* ---------- 색 바꾸기 (모든 단 / 이 단만) ---------- */
+const escRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** 받침 있는 말 뒤 조사: 으로/은/을/이/과 (ㄹ 받침은 로) */
+function josa(word: string, j: string): string {
+  const ch = word.charCodeAt(word.length - 1);
+  const hangul = ch >= 0xac00 && ch <= 0xd7a3, jong = hangul ? (ch - 0xac00) % 28 : 0;
+  const has = jong !== 0;
+  if (j === "로" || j === "으로") return has && jong !== 8 ? "으로" : "로";
+  const pair: Record<string, [string, string]> = { 는: ["은", "는"], 은: ["은", "는"], 를: ["을", "를"], 을: ["을", "를"], 가: ["이", "가"], 이: ["이", "가"], 와: ["과", "와"], 과: ["과", "와"] };
+  return pair[j] ? pair[j][has ? 0 : 1] : j;
+}
+/** 서술 속 색 이름을 바꾸고 뒤 조사를 맞춘다 ("MC로" → "황토색으로") */
+export function renameColorInText(t: string, from: string, to: string): string {
+  if (!t || from === to) return t;
+  return t.replace(new RegExp(`(?<![A-Za-z0-9가-힣])${escRe(from)}(?![A-Za-z0-9])(으로|로|은|는|을|를|이|가|과|와)?(?![가-힣])`, "g"), (_m, j) => to + (j ? josa(to, j) : ""));
+}
+/** 실 하나를 모든 단에서 바꾼다 (이름·색). 차트 읽기용 원래 색은 chartHex로 남긴다 */
+export function recolorYarnEverywhere(p: Pattern, from: string, to: string, hex: string | null) {
+  const y = p.colors.find((c) => c.code === from);
+  if (!y) return;
+  if (hex && hex !== y.hex) { if (!y.chartHex && y.hex) y.chartHex = y.hex; y.hex = hex; }
+  to = to.trim() || from;
+  if (to === from) return;
+  if (p.colors.some((c) => c !== y && c.code === to)) throw new Error(`'${to}'은(는) 이미 있는 색 이름이에요`);
+  y.code = to;
+  for (const r of p.rows) {
+    if (r.co) r.co = r.co.map((c) => (c === from ? to : c));
+    r.t = renameColorInText(r.t, from, to);
+  }
+  p.info = renameColorInText(p.info || "", from, to);
+}
+/** 이 단에서만 실을 바꾼다. 없는 이름이면 새 실로 더한다 */
+export function recolorYarnInRow(p: Pattern, r: Row, from: string, to: string, hex: string | null) {
+  to = to.trim() || from;
+  let y = p.colors.find((c) => c.code === to);
+  if (!y) { y = { code: to, name: null, hex: hex || null }; p.colors.push(y); }
+  else if (hex && to !== from && !y.hex) y.hex = hex;
+  if (to === from && hex) {
+    // 이름은 그대로, 이 단만 다른 색 → 새 실 "황토색 2"
+    let k = 2; while (p.colors.some((c) => c.code === `${from} ${k}`)) k++;
+    const ny = { code: `${from} ${k}`, name: null, hex };
+    p.colors.push(ny);
+    to = ny.code;
+  }
+  const base = r.co && r.co.length ? r.co : colorsInText(r.t, p.colors.filter((c) => c.code !== to));
+  r.co = [...new Set(base.map((c) => (c === from ? to : c)))];
+  r.t = renameColorInText(r.t, from, to);
+}

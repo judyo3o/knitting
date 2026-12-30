@@ -159,6 +159,11 @@ body{margin:0}
 .chip.fin{background:var(--ok);color:var(--sheet);border-color:var(--ok)}
 .yarns{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.82rem}
 .yarn{display:inline-flex;align-items:center;gap:5px;padding:2px 8px 2px 3px;border:1px solid var(--rule);border-radius:999px;background:var(--sheet)}
+.yarn-edit{flex-basis:100%;display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--rule);border-radius:8px;background:var(--paper)}
+.yarn-edit-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.yarn-edit input[type=color]{width:40px;height:32px;padding:0;border:none;background:none}
+.yarn-edit .yarn-name{flex:1;min-width:8em}
+button.yarn{font:inherit;color:inherit;cursor:pointer}
 .yarn i{width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.25);display:inline-block}
 .yarn.sample{border-style:dashed}
 .float-warn{font-size:.82rem;color:var(--warn);background:var(--warn-bg);border-radius:6px;padding:4px 8px}
