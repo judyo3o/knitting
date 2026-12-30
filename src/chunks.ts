@@ -165,9 +165,9 @@ export function splitNarrative(text: string, total: number | null = null): { not
     if (/^(?:SM|PM|RM|GSR|BO|턴|turn|DS\s*(?:쌍\s*)?정리|DS코\s*만들기|겉뜨기로\s*BO|DK\s*GSR|(?:오른바늘의\s*)?앞\s*코(?:를)?\s*덮어씌우기)$/i.test(y)) return true;
     if (/^sl\s*\d*\s*p?(?:\s*wy[if]b|\s*wyif)?$/i.test(y)) return true; // SL1P wyif
     if (/^(?:(?:다음\s*)?마커|DS|끝(?:\s*\d+\s*코)?)\s*(?:\d+\s*코\s*)?(?:전)?까지\s*(?:겉|안)뜨기$|^끝까지\s*(?:겉|안)뜨기$/.test(y)) return true;
-    const COL = /^(?:MC|CC\d|[A-D]|[가-힣]{1,4}색)\s*(?:로|으로)\s+/; // "MC로 겉2", "황토색으로 겉2"
+    const COL = /^(?:MC|CC\d|[A-D]|[가-힣]{1,4}색|[가-힣]{1,4})\s*(?:로|으로)\s+/; // "MC로 겉2", "황토색으로 겉2", "핑크로 겉5"
     if (COL.test(y)) return known(y.replace(COL, ""));
-    if (/^차트\s*\d+\s*~\s*\d+\s*코를?\s*\d+\s*번(?:\s*뜨기)?$/.test(y)) return true;
+    if (/^(?:차트\s*)?\d+\s*~\s*\d+\s*코를?\s*\d+\s*번(?:\s*뜨기)?$/.test(y)) return true;
     return false;
   };
   const isStitchLine = (l: string) => {

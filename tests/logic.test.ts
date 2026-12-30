@@ -1322,3 +1322,9 @@ it("색 바꾸기: 모든 단에서 / 이 단만", async () => {
   expect(c.colors.map((y: any) => y.code)).toEqual(["황토색", "하얀색", "분홍색"]);
   expect(c.rows[1].co).toEqual(["분홍색"]);
 });
+
+it("색 이름이 '색'으로 안 끝나도 ('핑크로 겉5(띠)') 코 지시", () => {
+  const a = splitNarrative("Sheep 차트 1단: 핑크로 겉5(띠), 겉2, 차트 1~26코를 2번, 겉2, 겉5(띠)");
+  expect(a.notes).toEqual(["Sheep 차트 1단"]);
+  expect(a.chunks[0]).toBe("핑크로 겉5(띠)");
+});
