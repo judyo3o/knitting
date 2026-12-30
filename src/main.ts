@@ -1273,7 +1273,7 @@ function chunkBox(p: Pattern, r: Row, chunks: string[], label = false) {
   const prog = p.part[k] && p.part[k].i < chunks.length ? p.part[k] : undefined;
   const at = prog ? prog.i : -1;
   const box = h("div", { class: "chunks", role: "list" });
-  const MARK_KO: Record<string, string> = { pm: "마커 걸기", sm: "마커 옮기기", rm: "마커 빼기" };
+  const MARK_KO: Record<string, string> = { pm: "마커 걸기", sm: "마커 넘기기", rm: "마커 빼기" };
   const markText = (ws: string[]) => h("span", { class: "chunk-mark", title: ws.join(" · "), text: ws.map((w) => MARK_KO[w.toLowerCase()] || w).join(" · ") });
   chunks.forEach((c0, i) => {
     // PM·SM 같은 마커는 코가 아니라서 타원(누르는 칸) 밖에 글자로만 쓴다
