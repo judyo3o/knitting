@@ -1287,3 +1287,9 @@ it("마커 조작·'마커까지 겉뜨기'·'MC로 겉2' 줄은 코 지시로, 
   expect(b.chunks).toContain("겉2 · SM"); // PM·SM은 코가 아니라 앞 묶음에 붙는다
   expect(b.chunks).not.toContain("SM");
 });
+
+it("색 이름으로 쓴 배색 지시도 코 지시 ('황토색으로 겉2')", () => {
+  const a = splitNarrative("Sheep 차트 1단: 황토색으로 겉2, 차트 1~26코를 2번, 황토색으로 겉2");
+  expect(a.notes).toEqual(["Sheep 차트 1단"]);
+  expect(a.chunks[0]).toBe("황토색으로 겉2");
+});
