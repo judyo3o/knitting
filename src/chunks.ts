@@ -122,7 +122,21 @@ function expandRepeat(p0: string, total: number | null = null): string[] {
 const SIMPLE_ROW = /^(?:모든\s*코|끝까지)\s*(?:를\s*)?(?:겉뜨기|안뜨기)\s*(?:\([^)]*\))?$/;
 
 export function splitNarrative(text: string, total: number | null = null): { notes: string[]; chunks: string[] } {
-  const known = (x: string) => countChunk(x) != null || ST_MARK.test(x) || repEndUnit(x) != null;
+  const known0 = (x: string) => countChunk(x) != null || ST_MARK.test(x) || repEndUnit(x) != null;
+  // 콧수는 못 세지만 코 지시인 말: 마커 조작, "마커까지 겉뜨기", "MC로 겉2", "차트 1~26코를 2번", "[…] 4번 반복"
+  const known = (x: string): boolean => {
+    if (known0(x)) return true;
+    const y = x.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (!y || y.length > 24) return false;
+    if (/^(?:SM|PM|RM|GSR|BO|턴|turn|DS\s*정리|DS코\s*만들기|겉뜨기로\s*BO)$/i.test(y)) return true;
+    if (/^sl\s*\d*\s*p?(?:\s*wy[if]b|\s*wyif)?$/i.test(y)) return true; // SL1P wyif
+    if (/^(?:(?:다음\s*)?마커|DS|끝(?:\s*\d+\s*코)?)\s*(?:\d+\s*코\s*)?(?:전)?까지\s*(?:겉|안)뜨기$|^끝까지\s*(?:겉|안)뜨기$/.test(y)) return true;
+    if (/^(?:MC|CC\d|[A-D])\s*(?:로|으로)\s+\S/.test(y)) return known(y.replace(/^(?:MC|CC\d|[A-D])\s*(?:로|으로)\s+/, ""));
+    if (/^차트\s*\d+\s*~\s*\d+\s*코를?\s*\d+\s*번(?:\s*뜨기)?$/.test(y)) return true;
+    const m = x.trim().match(/^\[(.+)\]\s*(?:을|를)?\s*(?:총\s*)?(?:\d+\s*번\s*반복|끝까지\s*반복|단\s*끝까지\s*반복)$/);
+    if (m) { const ps = splitTop(m[1]); return ps.length > 0 && ps.filter(known).length / ps.length >= 0.6; }
+    return false;
+  };
   const isStitchLine = (l: string) => {
     if (SIMPLE_ROW.test(l.trim())) return true; // "모든 코 안뜨기 (98코)" 한 줄도 코 지시 (준비 설명과 같이 있을 때)
     const parts = splitTop(l.replace(/\s\/\s/g, ", "));
@@ -132,6 +146,9 @@ export function splitNarrative(text: string, total: number | null = null): { not
   // 한 줄 안에 안내 문장과 코 지시가 붙어 있으면 ("…걸어줍니다. (… 됩니다) 안4, 겉2, …") 문장 끝에서 나눈다
   const lines = (text || "").split(/\n+/).map((l) => l.trim()).filter(Boolean).flatMap((l) => {
     const first = splitTop(l)[0] || "";
+    // 앞에 붙은 이름표 ("Sheep 차트 1단: …", "(경사뜨기 1) …", "(준비단, WS) …")는 안내로 떼어 낸다 ("1번 바늘: …"은 그대로)
+    const lab = l.match(/^(\([^)]{1,16}\)|[^,:：\[\]()]{1,24}[:：])\s*(.+)$/);
+    if (lab && !/^\d+\s*번\s*바늘/.test(lab[1]) && isStitchLine(lab[2])) return [lab[1].replace(/[:：]$/, "").trim(), lab[2]];
     if (isStitchLine(l) && (known(first) || !/[가-힣]{4}/.test(first))) return [l];
     const re = /[.!?。)）]\s+/g;
     let m: RegExpExecArray | null;
@@ -157,7 +174,7 @@ export function splitNarrative(text: string, total: number | null = null): { not
   }
   return {
     notes: lines.filter((l) => !stitch.includes(l)),
-    chunks: chunksOf(stitch.map((l) => l.replace(/\s\/\s/g, ", 마커, ")).join(", "), total),
+    chunks: chunksOf(stitch.map((l) => l.replace(/\s\/\s(?!\d+\s*번\s*바늘)/g, ", 마커, ").replace(/\s\/\s/g, ", ")).join(", "), total),
   };
 }
 

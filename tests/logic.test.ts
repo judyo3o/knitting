@@ -1276,3 +1276,12 @@ it("'준비: 코줍기' 다음 줄에 뜨는 지시가 있으면 코줍기 단�
   expect(p.rows[0].castOn).toBeFalsy();
   expect(p.rows[2].castOn).toBe(true);
 });
+
+it("마커 조작·'마커까지 겉뜨기'·'MC로 겉2' 줄은 코 지시로, 앞 이름표는 안내로", () => {
+  const a = splitNarrative("Sheep 차트 1단: MC로 겉2, 차트 1~26코를 2번, 1~8코를 1번, 1~25코를 1번 뜨기, MC로 겉2");
+  expect(a.notes).toEqual(["Sheep 차트 1단"]);
+  expect(a.chunks[0]).toBe("MC로 겉2");
+  const b = splitNarrative("[마커 2코 전까지 겉뜨기, M1R, 겉2, SM, 겉2, M1L] 4번 반복, 끝까지 겉뜨기 (8코 늘림)");
+  expect(b.notes).toEqual([]);
+  expect(b.chunks).toContain("SM");
+});
