@@ -1,6 +1,6 @@
 import "./style.css";
 import { cellsOf, drawNarrChart, type NRow } from "./narchart";
-import { chunksOf, labelParts, splitNarrative, stitchesThrough, SHOW_MARK } from "./chunks";
+import { chunksOf, labelParts, splitMarks, splitNarrative, stitchesThrough, SHOW_MARK } from "./chunks";
 import { MAX_TOKENS } from "./config";
 import { callAi, canCallDirect, errCopy } from "./ai";
 import { inArtifact, whenArtifact } from "./artifact";
@@ -1237,7 +1237,12 @@ function chunkBox(p: Pattern, r: Row, chunks: string[], label = false) {
   const prog = p.part[k] && p.part[k].i < chunks.length ? p.part[k] : undefined;
   const at = prog ? prog.i : -1;
   const box = h("div", { class: "chunks", role: "list" });
-  chunks.forEach((c, i) => {
+  const markText = (ws: string[]) => h("span", { class: "chunk-mark", text: ws.join(" · ") });
+  chunks.forEach((c0, i) => {
+    // PM·SM 같은 마커는 코가 아니라서 타원(누르는 칸) 밖에 글자로만 쓴다
+    const mk = splitMarks(c0), c = mk.core;
+    if (mk.lead.length) box.append(markText(mk.lead));
+    if (!c) return;
     const codes = colorsInText(c, p.colors);
     const yi = codes.length ? p.colors.findIndex((y) => y.code === codes[0]) : -1;
     const hex = codes.length ? yarnHex(p.colors[yi], Math.max(0, yi)) : null;
@@ -1260,6 +1265,7 @@ function chunkBox(p: Pattern, r: Row, chunks: string[], label = false) {
       render();
     };
     box.append(b);
+    if (mk.tail.length) box.append(markText(mk.tail));
   });
   if (label) wrap.append(h("div", { class: "chunks-label", text: "이 단에서 뜨는 코" }));
   wrap.append(box);

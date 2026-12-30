@@ -92,6 +92,15 @@ export function chunksOf(text: string, total: number | null = null): string[] {
 const MARK_ONLY = /^(?:마커\s*(?:옮기기|걸기|빼기)?|pm|sm|rm)$/i;
 const MARK_TAIL = /(?:\s*·\s*(?:마커\s*(?:옮기기|걸기|빼기)?|pm|sm|rm))+$/i;
 const MARK_HEAD = /^(?:(?:마커\s*(?:옮기기|걸기|빼기)?|pm|sm|rm)\s*·\s*)+/i;
+/** 묶음에 붙은 마커를 떼어 낸다: 화면에서 마커는 타원 밖에 글자로만 쓴다 */
+export function splitMarks(c: string): { lead: string[]; core: string; tail: string[] } {
+  const t = c.trim();
+  if (MARK_ONLY.test(t)) return { lead: [t], core: "", tail: [] };
+  const hd = t.match(MARK_HEAD), rest = hd ? t.slice(hd[0].length) : t;
+  const tl = rest.match(MARK_TAIL), core = tl ? rest.slice(0, rest.length - tl[0].length) : rest;
+  const words = (m: RegExpMatchArray | null) => (m ? m[0].split("·").map((x) => x.trim()).filter(Boolean) : []);
+  return { lead: words(hd), core: core.trim(), tail: words(tl) };
+}
 function foldMarks(cs: string[]): string[] {
   if (cs.every((c) => MARK_ONLY.test(c.trim()))) return cs;
   const out: string[] = [];

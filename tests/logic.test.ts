@@ -1293,3 +1293,10 @@ it("색 이름으로 쓴 배색 지시도 코 지시 ('황토색으로 겉2')", 
   expect(a.notes).toEqual(["Sheep 차트 1단"]);
   expect(a.chunks[0]).toBe("황토색으로 겉2");
 });
+
+it("마커는 묶음에서 떼어 타원 밖 글자로 (splitMarks)", async () => {
+  const { splitMarks } = await import("../src/chunks");
+  expect(splitMarks("안3 · PM")).toEqual({ lead: [], core: "안3", tail: ["PM"] });
+  expect(splitMarks("PM · 겉2")).toEqual({ lead: ["PM"], core: "겉2", tail: [] });
+  expect(splitMarks("겉2")).toEqual({ lead: [], core: "겉2", tail: [] });
+});
