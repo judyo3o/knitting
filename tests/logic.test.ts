@@ -493,7 +493,7 @@ describe("서술 줄 나누기", () => {
     const t = "2단에서 표시한 칸 위에 마커를 양쪽에 하나씩 겁니다. (나중에 코 줍는 위치)\n안4, 겉2, 안2 / 안2, 겉9 / 안1, 턴\n차트를 따라 진행 (가장자리 'T' 표시는 차트대로)";
     const r = splitNarrative(t);
     expect(r.notes.length).toBe(2);
-    expect(r.chunks).toEqual(["안4", "겉2", "안2", "마커", "안2", "겉9", "마커", "안1", "턴"]);
+    expect(r.chunks).toEqual(["안4", "겉2", "안2 · 마커", "안2", "겉9 · 마커", "안1", "턴"]);
     expect(splitNarrative("겉뜨기 2, 안뜨기 2").chunks).toEqual(["겉뜨기 2", "안뜨기 2"]);
   });
 });
@@ -1057,13 +1057,14 @@ it("한 줄 안의 안내 문장과 코 지시를 나눈다", async () => {
   const { splitNarrative } = await import("../src/chunks");
   const r = splitNarrative("2단 진행시 초록색칸에서 위 시작코에 마커(/)를 각 1개씩 양쪽에 총 2개를 걸어줍니다. (앞판 진행시 코 줍는 가이드가 됩니다) 안4, 겉2, 안2 / 안2, 겉9 / 안1, 턴");
   expect(r.notes).toEqual(["2단 진행시 초록색칸에서 위 시작코에 마커(/)를 각 1개씩 양쪽에 총 2개를 걸어줍니다. (앞판 진행시 코 줍는 가이드가 됩니다)"]);
-  expect(r.chunks).toEqual(["안4", "겉2", "안2", "마커", "안2", "겉9", "마커", "안1", "턴"]);
+  expect(r.chunks).toEqual(["안4", "겉2", "안2 · 마커", "안2", "겉9 · 마커", "안1", "턴"]);
   // (겉1, 안1) 4번 반복 같은 괄호는 그대로
   expect(splitNarrative("DS, 안2, 2/1RPC, (겉1, 안1) 4번 반복, 2/1LC, 턴").chunks).toContain("(겉1, 안1) 4번 반복");
 });
 
 it("묶음까지 뜬 코 수: 마커 묶음은 0코로 건너뛴다", async () => {
   const { stitchesThrough } = await import("../src/chunks");
+  expect(stitchesThrough(["안3 · PM", "PM · 겉2"], 1)).toBe(5);
   expect(stitchesThrough(["안4", "겉2", "마커", "안2", "SM", "겉3"], 5)).toBe(11);
 });
 
@@ -1283,5 +1284,6 @@ it("마커 조작·'마커까지 겉뜨기'·'MC로 겉2' 줄은 코 지시로, 
   expect(a.chunks[0]).toBe("MC로 겉2");
   const b = splitNarrative("[마커 2코 전까지 겉뜨기, M1R, 겉2, SM, 겉2, M1L] 4번 반복, 끝까지 겉뜨기 (8코 늘림)");
   expect(b.notes).toEqual([]);
-  expect(b.chunks).toContain("SM");
+  expect(b.chunks).toContain("겉2 · SM"); // PM·SM은 코가 아니라 앞 묶음에 붙는다
+  expect(b.chunks).not.toContain("SM");
 });

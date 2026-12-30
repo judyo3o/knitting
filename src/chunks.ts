@@ -85,6 +85,29 @@ export function chunksOf(text: string, total: number | null = null): string[] {
     if (ST_MARK.test(p) && out.length) out[out.length - 1] += " " + p;
     else out.push(...expandRepeat(p, total));
   }
+  return foldMarks(out);
+}
+
+/** PM·SM·RM·"마커"는 코가 아니라 따로 누르는 묶음으로 두지 않고 옆 묶음에 붙인다 ("안3 · PM") */
+const MARK_ONLY = /^(?:마커\s*(?:옮기기|걸기|빼기)?|pm|sm|rm)$/i;
+const MARK_TAIL = /(?:\s*·\s*(?:마커\s*(?:옮기기|걸기|빼기)?|pm|sm|rm))+$/i;
+const MARK_HEAD = /^(?:(?:마커\s*(?:옮기기|걸기|빼기)?|pm|sm|rm)\s*·\s*)+/i;
+function foldMarks(cs: string[]): string[] {
+  if (cs.every((c) => MARK_ONLY.test(c.trim()))) return cs;
+  const out: string[] = [];
+  let lead: string[] = [];
+  for (const c of cs) {
+    const t = c.trim();
+    if (MARK_ONLY.test(t)) {
+      const prev = out[out.length - 1];
+      if (prev != null && !SHOW_MARK.test(prev)) out[out.length - 1] = prev + " · " + t;
+      else lead.push(t);
+    } else {
+      out.push(lead.length && !SHOW_MARK.test(t) ? [...lead, c].join(" · ") : c);
+      if (!SHOW_MARK.test(t)) lead = [];
+    }
+  }
+  if (lead.length) out.push(lead.join(" · "));
   return out;
 }
 
@@ -119,7 +142,7 @@ function expandRepeat(p0: string, total: number | null = null): string[] {
  * 코 지시 사이의 " / "는 마커 자리라 "마커" 묶음으로 남긴다.
  */
 /** 단 전체를 한 가지로 뜨는 짧은 지시 */
-const SIMPLE_ROW = /^(?:모든\s*코|끝까지)\s*(?:를\s*)?(?:겉뜨기|안뜨기)\s*(?:\([^)]*\))?$/;
+const SIMPLE_ROW = /^(?:모든\s*코|끝까지)\s*(?:를\s*)?(?:겉뜨기|안뜨기|kfb)\s*(?:\([^)]*\))?$/;
 
 export function splitNarrative(text: string, total: number | null = null): { notes: string[]; chunks: string[] } {
   const known0 = (x: string) => countChunk(x) != null || ST_MARK.test(x) || repEndUnit(x) != null;
@@ -127,14 +150,14 @@ export function splitNarrative(text: string, total: number | null = null): { not
   const known = (x: string): boolean => {
     if (known0(x)) return true;
     const y = x.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    const m = x.trim().match(/^\[(.+)\]\s*(?:을|를)?\s*(?:총\s*)?(?:\d+\s*번\s*반복|[^,\[\]]{0,24}까지\s*반복)$/);
+    if (m) { const ps = splitTop(m[1]); return ps.length > 0 && ps.filter(known).length / ps.length >= 0.6; }
     if (!y || y.length > 24) return false;
-    if (/^(?:SM|PM|RM|GSR|BO|턴|turn|DS\s*정리|DS코\s*만들기|겉뜨기로\s*BO)$/i.test(y)) return true;
+    if (/^(?:SM|PM|RM|GSR|BO|턴|turn|DS\s*(?:쌍\s*)?정리|DS코\s*만들기|겉뜨기로\s*BO|DK\s*GSR|(?:오른바늘의\s*)?앞\s*코(?:를)?\s*덮어씌우기)$/i.test(y)) return true;
     if (/^sl\s*\d*\s*p?(?:\s*wy[if]b|\s*wyif)?$/i.test(y)) return true; // SL1P wyif
     if (/^(?:(?:다음\s*)?마커|DS|끝(?:\s*\d+\s*코)?)\s*(?:\d+\s*코\s*)?(?:전)?까지\s*(?:겉|안)뜨기$|^끝까지\s*(?:겉|안)뜨기$/.test(y)) return true;
     if (/^(?:MC|CC\d|[A-D])\s*(?:로|으로)\s+\S/.test(y)) return known(y.replace(/^(?:MC|CC\d|[A-D])\s*(?:로|으로)\s+/, ""));
     if (/^차트\s*\d+\s*~\s*\d+\s*코를?\s*\d+\s*번(?:\s*뜨기)?$/.test(y)) return true;
-    const m = x.trim().match(/^\[(.+)\]\s*(?:을|를)?\s*(?:총\s*)?(?:\d+\s*번\s*반복|끝까지\s*반복|단\s*끝까지\s*반복)$/);
-    if (m) { const ps = splitTop(m[1]); return ps.length > 0 && ps.filter(known).length / ps.length >= 0.6; }
     return false;
   };
   const isStitchLine = (l: string) => {
@@ -207,7 +230,7 @@ const MODIFIER = /^(?:wyib|wyif|kwise|pwise|knitwise|purlwise|with\s+yarn\s+in\s
 
 /** 묶음 하나가 왼바늘에서 쓰는 코 수. 모르는 말이 있으면 null */
 export function countChunk(chunk: string): number | null {
-  let s = chunk.trim().replace(/[\(\[（【]\s*(?:총\s*)?\d{1,4}\s*코[^\)\]）】]*[\)\]）】]\s*$/, "").trim();
+  let s = chunk.trim().replace(MARK_TAIL, "").replace(MARK_HEAD, "").trim().replace(/[\(\[（【]\s*(?:총\s*)?\d{1,4}\s*코[^\)\]）】]*[\)\]）】]\s*$/, "").trim();
   // (…) N번 반복 / […] 총 N번 반복
   const rep = s.match(/^[\(\[（【](.*)[\)\]）】]\s*(?:을|를)?\s*(?:총\s*)?(\d+)\s*(?:번|회|x|times)\s*(?:반복)?$/i) ||
     s.match(/^[\(\[（【](.*)[\)\]）】]\s*[x×]\s*(\d+)$/i);
