@@ -1335,5 +1335,7 @@ describe("코줍기·줄임 단계", () => {
     expect(a.chunks).toEqual(["감아코 중앙부터 3코 줍기", "뒷판에서 33코 줍기", "앞판에서 51코 줍기", "나머지 감아코 3코 줍기"]);
     const b = splitNarrative("소매 줄임\n평단에서 1코 줄이기, SM, 대칭 위치에서 1코 줄이기", null);
     expect(b.chunks).toEqual(["평단에서 1코 줄이기 · SM", "대칭 위치에서 1코 줄이기"]);
+    expect(splitNarrative("코줍기 설명 문장입니다 여기\n앞판 옆선에서 57코 줍기, 모든 코 kfb", null).chunks).toEqual(["앞판 옆선에서 57코 줍기", "모든 코 kfb"]);
+    expect(splitNarrative("설명 문장입니다 여기 길게\n[겉1, sl1 wyif]를 코막음 자리까지 반복, 감아코 6코 (5군데 모두)", null).notes).toEqual(["설명 문장입니다 여기 길게"]);
   });
 });

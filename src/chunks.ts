@@ -168,7 +168,8 @@ export function splitNarrative(text: string, total: number | null = null): { not
     const COL = /^(?:MC|CC\d|[A-D]|[가-힣]{1,4}색|[가-힣]{1,4})\s*(?:로|으로)\s+/; // "MC로 겉2", "황토색으로 겉2", "핑크로 겉5"
     if (COL.test(y)) return known(y.replace(COL, ""));
     if (/^(?:차트\s*)?\d+\s*~\s*\d+\s*코를?\s*\d+\s*번(?:\s*뜨기)?$/.test(y)) return true;
-    if (/^(?:[가-힣A-Za-z·\s]{1,14}?(?:에서|부터)\s*|나머지\s*[가-힣]{0,4}\s*)?\d+\s*코\s*(?:줍기|줄이기|옮기기)$/.test(y)) return true; // "뒷판에서 33코 줍기", "대칭 위치에서 1코 줄이기"
+    if (/^(?:[가-힣A-Za-z·\s]{1,14}?(?:에서|부터)\s*|나머지\s*[가-힣]{0,4}\s*)?\d+\s*코\s*(?:줍기|줄이기|옮기기)$/.test(y)) return true;
+    if (/^감아\s*코\s*\d+\s*코(?:\s*만들기)?$/.test(y) || SIMPLE_ROW.test(y)) return true; // "감아코 6코", "모든 코 kfb" // "뒷판에서 33코 줍기", "대칭 위치에서 1코 줄이기"
     return false;
   };
   const isStitchLine = (l: string) => {
